@@ -118,7 +118,7 @@ export default function AdminDashboard() {
             <OrdersPanel items={orders} authAxios={authAxios} reload={loadAll} />
           </TabsContent>
           <TabsContent value="blog" className="mt-6">
-            <BlogPanel items={blog} authAxios={authAxios} reload={loadAll} />
+            <BlogPanel items={blog} products={products} authAxios={authAxios} reload={loadAll} />
           </TabsContent>
           <TabsContent value="banners" className="mt-6">
             <BannersPanel items={banners} authAxios={authAxios} reload={loadAll} />
@@ -553,11 +553,11 @@ function OrdersPanel({ items, authAxios, reload }) {
   );
 }
 
-function BlogPanel({ items, authAxios, reload }) {
+function BlogPanel({ items, products, authAxios, reload }) {
   const [open, setOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [editing, setEditing] = useState(null);
-  const empty = { title: "", slug: "", content: "", excerpt: "", featured_image: "", published: true, seo_keyword: "", faq: [] };
+  const empty = { title: "", slug: "", content: "", excerpt: "", featured_image: "", published: true, seo_keyword: "", faq: [], linked_product_slug: "" };
   const [form, setForm] = useState(empty);
   const [uploadingFeatured, setUploadingFeatured] = useState(false);
   const [uploadingContent, setUploadingContent] = useState(false);
@@ -824,6 +824,21 @@ function BlogPanel({ items, authAxios, reload }) {
             <div>
               <Label>Mot-clé principal (SEO)</Label>
               <Input value={form.seo_keyword || ""} onChange={e => setForm({ ...form, seo_keyword: e.target.value })} placeholder="Ex: fatbike électrique" data-testid="blog-seo-keyword-input" />
+            </div>
+            <div>
+              <Label>Produit lié (bouton "Voir le produit" en bas de l'article)</Label>
+              <Select
+                value={form.linked_product_slug || "none"}
+                onValueChange={v => setForm({ ...form, linked_product_slug: v === "none" ? "" : v })}
+              >
+                <SelectTrigger className="rounded-none" data-testid="blog-linked-product-select"><SelectValue placeholder="Aucun produit lié" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Aucun</SelectItem>
+                  {(products || []).map(p => (
+                    <SelectItem key={p.id} value={p.slug}>{stripHtml(p.name)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             {(form.title || form.excerpt) && (
               <div className="border border-border p-3 bg-secondary/40">

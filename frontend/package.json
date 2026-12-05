@@ -67,7 +67,7 @@
   },
   "scripts": {
     "start": "craco start",
-    "prebuild": "node scripts/generate-sitemap.js",
+    "prebuild": "node scripts/generate-sitemap.js && node scripts/generate-redirects.js",
     "build": "craco build",
     "postbuild": "node scripts/prerender.js",
     "test": "craco test"

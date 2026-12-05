@@ -50,6 +50,12 @@ ADMIN_EMAIL = os.environ["ADMIN_EMAIL"]
 ADMIN_INITIAL_PASSWORD = os.environ["ADMIN_INITIAL_PASSWORD"]
 
 FRONTEND_URL = os.environ["FRONTEND_URL"]
+# The frontend is a static Vercel build: new/edited blog content only reaches the live
+# site's HTML (sitemap + prerendered article pages) after a fresh Vercel build runs.
+# Set this to a Vercel Deploy Hook URL (Project Settings > Git > Deploy Hooks) so
+# publishing an article triggers that rebuild automatically instead of staying
+# invisible to crawlers until the next unrelated deploy.
+VERCEL_DEPLOY_HOOK_URL = os.environ.get("VERCEL_DEPLOY_HOOK_URL", "")
 STRIPE_SECRET_KEY = os.environ.get("STRIPE_SECRET_KEY") or "sk_test_emergent"
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
 stripe.api_key = STRIPE_SECRET_KEY
@@ -294,6 +300,7 @@ class BlogIn(BaseModel):
     published: bool = True
     seo_keyword: Optional[str] = None
     faq: List[FaqItem] = []
+    linked_product_slug: Optional[str] = None
 
 
 class BannerIn(BaseModel):
@@ -800,6 +807,17 @@ async def get_blog(slug: str):
     if p:
         await db.blog.update_one({"slug": slug}, {"$inc": {"views": 1}})
         p["views"] = p.get("views", 0) + 1
+        if p.get("linked_product_slug"):
+            product = await db.products.find_one(
+                {"slug": p["linked_product_slug"], "active": True},
+                {"_id": 0, "name": 1, "slug": 1, "images": 1},
+            )
+            if product:
+                p["linked_product"] = {
+                    "name": product["name"],
+                    "slug": product["slug"],
+                    "image": (product.get("images") or [None])[0],
+                }
         return p
     redirect = await db.blog_redirects.find_one({"old_slug": slug}, {"_id": 0})
     if redirect:
@@ -1261,6 +1279,20 @@ async def admin_products(user=Depends(current_staff)):
     return await db.products.find({}, {"_id": 0}).to_list(1000)
 
 
+async def trigger_frontend_rebuild():
+    """Best-effort: ping the Vercel Deploy Hook so a fresh build picks up this blog
+    change (new sitemap entries, prerendered HTML) without waiting for an unrelated
+    git push. Silently a no-op if VERCEL_DEPLOY_HOOK_URL isn't configured, and never
+    raises — a slow/unreachable hook must not fail the admin's save/delete action."""
+    if not VERCEL_DEPLOY_HOOK_URL:
+        return
+    try:
+        async with httpx.AsyncClient(timeout=10) as c:
+            await c.post(VERCEL_DEPLOY_HOOK_URL)
+    except Exception as e:
+        logging.warning(f"trigger_frontend_rebuild: failed ({e})")
+
+
 # ----------------------------- Admin: Blog CRUD -----------------------------
 @api.post("/admin/blog")
 async def create_blog(body: BlogIn, user=Depends(current_staff)):
@@ -1270,6 +1302,7 @@ async def create_blog(body: BlogIn, user=Depends(current_staff)):
     p["published_at"] = now_iso()
     p["views"] = 0
     await db.blog.insert_one(p)
+    await trigger_frontend_rebuild()
     return clean(p)
 
 
@@ -1295,12 +1328,14 @@ async def update_blog(bid: str, body: BlogIn, user=Depends(current_staff)):
             upsert=True,
         )
         await db.blog_redirects.delete_one({"old_slug": new_slug})  # avoid a self/cyclical redirect
+    await trigger_frontend_rebuild()
     return {"ok": True}
 
 
 @api.delete("/admin/blog/{bid}")
 async def delete_blog(bid: str, user=Depends(current_staff)):
     await db.blog.delete_one({"id": bid})
+    await trigger_frontend_rebuild()
     return {"ok": True}
 
 
@@ -3923,27 +3958,40 @@ async def root():
 
 
 # ----------------------------- Sitemap (dynamic) -----------------------------
+# FRONTEND_URL is a dev/CORS-oriented setting (e.g. "http://localhost:3000" locally,
+# or the bare Vercel preview domain in some environments) and isn't reliable as the
+# public canonical host search engines should index — hardcode the real site instead.
+SITEMAP_SITE_URL = "https://kamistreet.fr"
+
+
 @app.get("/sitemap.xml")
 async def sitemap():
     from fastapi.responses import Response
 
-    urls = [f"{FRONTEND_URL}/", f"{FRONTEND_URL}/shop", f"{FRONTEND_URL}/blog"]
+    urls = [f"{SITEMAP_SITE_URL}/", f"{SITEMAP_SITE_URL}/shop", f"{SITEMAP_SITE_URL}/blog"]
     products = await db.products.find({"active": True}, {"slug": 1, "updated_at": 1, "_id": 0}).to_list(5000)
     for p in products:
-        urls.append((f"{FRONTEND_URL}/product/{p['slug']}", p.get("updated_at")))
+        urls.append((f"{SITEMAP_SITE_URL}/product/{p['slug']}", p.get("updated_at")))
     categories = await db.categories.find({}, {"slug": 1, "_id": 0}).to_list(500)
     for c in categories:
-        urls.append(f"{FRONTEND_URL}/product-category/{c['slug']}")
+        urls.append(f"{SITEMAP_SITE_URL}/product-category/{c['slug']}")
     posts = await db.blog.find({"published": True}, {"slug": 1, "published_at": 1, "_id": 0}).to_list(5000)
     for b in posts:
-        urls.append((f"{FRONTEND_URL}/blog/{b['slug']}", b.get("published_at")))
+        urls.append((f"{SITEMAP_SITE_URL}/blog/{b['slug']}", b.get("published_at")))
 
+    # De-dupe by loc (keeps the first occurrence, which carries the lastmod if any) so a
+    # stray re-sync or re-seed that produced two DB rows for the same slug can't surface
+    # as two identical <loc> entries in the published sitemap.
+    seen_locs = set()
     entries = []
     for item in urls:
         if isinstance(item, tuple):
             loc, lastmod = item
         else:
             loc, lastmod = item, None
+        if loc in seen_locs:
+            continue
+        seen_locs.add(loc)
         entry = f"  <url>\n    <loc>{loc}</loc>\n"
         if lastmod:
             entry += f"    <lastmod>{lastmod[:10]}</lastmod>\n"
@@ -3957,6 +4005,17 @@ async def sitemap():
         + "\n</urlset>"
     )
     return Response(content=xml, media_type="application/xml")
+
+
+@app.get("/blog-redirects.json")
+async def blog_redirects_json():
+    """Consumed at frontend build time (scripts/generate-redirects.js) to bake real
+    HTTP 301s into vercel.json for renamed article slugs. The in-app <Navigate replace>
+    in BlogPost.jsx only fires after React has already mounted and fetched the old
+    slug, so crawlers/link-preview bots that don't execute JS see a dead end instead
+    of following the redirect — this gives them a server-level 301 instead."""
+    redirects = await db.blog_redirects.find({}, {"_id": 0, "old_slug": 1, "new_slug": 1}).to_list(5000)
+    return [{"source": f"/blog/{r['old_slug']}", "destination": f"/blog/{r['new_slug']}"} for r in redirects]
 
 
 # ----------------------------- Google Merchant Center feed -----------------------------

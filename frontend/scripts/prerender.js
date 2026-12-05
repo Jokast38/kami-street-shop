@@ -32,9 +32,8 @@ function readSitemapPaths() {
       try {
         return new URL(loc).pathname;
       } catch {
-        // FRONTEND_URL on the backend is missing its https:// scheme, so loc
-        // is something like "kami-street-shop-z5ac.vercel.app/blog/x" rather
-        // than a full URL. Retry with a scheme prepended instead of using
+        // Defensive fallback in case a <loc> ever lacks a scheme (bare host/path)
+        // instead of a full URL. Retry with a scheme prepended instead of using
         // the raw string, which isn't a valid path either.
         try {
           return new URL(`https://${loc}`).pathname;
