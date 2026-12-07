@@ -64,13 +64,13 @@ BREVO_API_KEY = os.environ["BREVO_V3_API_KEY"]
 BREVO_SENDER_EMAIL = os.environ["BREVO_SENDER_EMAIL"]
 BREVO_SENDER_NAME = os.environ["BREVO_SENDER_NAME"]
 
-SMTP_HOST = os.environ.get("HOSTINGER_MAIL_HOST", "")
-SMTP_PORT = int(os.environ.get("HOSTINGER_MAIL_PORT", "465"))
-SMTP_USER = os.environ.get("HOSTINGER_MAIL_USER", "")
-SMTP_PASSWORD = os.environ.get("HOSTINGER_EMAIL_PASSWORD", "")
-SMTP_SENDER_NAME = os.environ.get("HOSTINGER_SENDER_NAME", "Kami Street")
-IMAP_HOST = os.environ.get("HOSTINGER_IMAP_HOST", "imap.hostinger.com")
-IMAP_PORT = int(os.environ.get("HOSTINGER_IMAP_PORT", "993"))
+SMTP_HOST = os.environ.get("MAIL_HOST", "")
+SMTP_PORT = int(os.environ.get("MAIL_PORT", "465"))
+SMTP_USER = os.environ.get("MAIL_USER", "")
+SMTP_PASSWORD = os.environ.get("MAIL_PASSWORD", "")
+SMTP_SENDER_NAME = os.environ.get("MAIL_SENDER_NAME", "Kami Street")
+IMAP_HOST = os.environ.get("MAIL_IMAP_HOST", "imap.ionos.fr")
+IMAP_PORT = int(os.environ.get("MAIL_IMAP_PORT", "993"))
 
 WOO_KEY = os.environ["WOOCOMMERCE_KEY_K"]
 WOO_SECRET = os.environ["WOOCOMMERCE_SECRET_K"]
