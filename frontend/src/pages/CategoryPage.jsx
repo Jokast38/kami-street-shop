@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import SubcategoryProductGrid from "@/components/SubcategoryProductGrid";
 import SEO from "@/components/SEO";
 import { withImageAlt } from "@/lib/html";
+import NotFound from "@/pages/NotFound";
 
 // WooCommerce category descriptions are raw HTML with their own inline styles (often
 // text-align:center, sometimes a duplicate <h1>). Strip that out so it doesn't fight
@@ -37,14 +38,7 @@ export default function CategoryPage() {
       .finally(() => setLoading(false));
   }, [slug]);
 
-  if (notFound) {
-    return (
-      <div className="max-w-3xl mx-auto px-6 py-24 text-center">
-        <h1 className="display text-2xl font-black mb-4">Catégorie introuvable</h1>
-        <Link to="/shop" className="cta-primary px-6 py-3 inline-block">Voir la boutique</Link>
-      </div>
-    );
-  }
+  if (notFound) return <NotFound titre="Catégorie introuvable" />;
 
   const metaDescription = category?.description
     ? category.description.replace(/<[^>]+>/g, "").trim().slice(0, 160)

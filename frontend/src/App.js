@@ -17,6 +17,7 @@ import CheckoutCancel from "@/pages/CheckoutCancel";
 import LegalNotice from "@/pages/LegalNotice";
 import PrivacyPolicy from "@/pages/PrivacyPolicy";
 import CookiePolicy from "@/pages/CookiePolicy";
+import NotFound from "@/pages/NotFound";
 import RequireAdmin from "@/components/RequireAdmin";
 
 // Admin-only routes are code-split out of the public storefront bundle: visitors
@@ -68,6 +69,8 @@ export default function App() {
           </React.Suspense>
         }
       />
+      {/* Toute autre adresse : page 404 utile (le serveur renvoie le statut 404). */}
+      <Route path="*" element={<StoreLayout><NotFound /></StoreLayout>} />
     </Routes>
   );
 }

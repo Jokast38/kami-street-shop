@@ -53,7 +53,13 @@ async function main() {
   try {
     const json = await fetchText(`${BACKEND_URL.replace(/\/api\/?$/, "")}/blog-redirects.json`);
     const redirects = JSON.parse(json);
-    config.redirects = redirects.map((r) => ({ source: r.source, destination: r.destination, permanent: true }));
+    // Les redirections fixes de vercel.json (www -> sans www, avec "has")
+    // sont gardées en tête ; seules celles des articles sont régénérées.
+    const fixes = (config.redirects || []).filter((r) => r.has);
+    config.redirects = [
+      ...fixes,
+      ...redirects.map((r) => ({ source: r.source, destination: r.destination, permanent: true })),
+    ];
     fs.writeFileSync(VERCEL_JSON, JSON.stringify(config, null, 2) + "\n", "utf-8");
     console.log(`[redirects] ${redirects.length} redirection(s) 301 ecrite(s) dans vercel.json`);
   } catch (err) {

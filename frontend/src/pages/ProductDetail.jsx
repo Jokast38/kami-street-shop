@@ -8,6 +8,7 @@ import { ShoppingBag, Minus, Plus } from "lucide-react";
 import { motion } from "framer-motion";
 import SEO, { SITE_URL } from "@/components/SEO";
 import KlarnaBadge from "@/components/KlarnaBadge";
+import NotFound from "@/pages/NotFound";
 
 export default function ProductDetail() {
   const { slug } = useParams();
@@ -16,11 +17,16 @@ export default function ProductDetail() {
   const [selVar, setSelVar] = useState(null);
   const [activeImg, setActiveImg] = useState(0);
   const { addItem } = useCart();
+  const [introuvable, setIntrouvable] = useState(false);
 
   useEffect(() => {
-    api.get(`/products/${slug}`).then(r => setP(r.data));
+    setIntrouvable(false);
+    api.get(`/products/${slug}`)
+      .then(r => setP(r.data))
+      .catch(e => { if (e?.response?.status === 404) setIntrouvable(true); });
   }, [slug]);
 
+  if (introuvable) return <NotFound titre="Produit introuvable" />;
   if (!p) return <div className="p-12 text-center text-muted-foreground">Chargement...</div>;
 
   const currentPrice = selVar ? (selVar.sale_price || selVar.price) : (p.sale_price || p.price);

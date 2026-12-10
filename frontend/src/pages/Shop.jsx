@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import SubcategoryProductGrid from "@/components/SubcategoryProductGrid";
 import { Input } from "@/components/ui/input";
@@ -14,7 +15,9 @@ export default function Shop() {
   const [brands, setBrands] = useState([]);
   const [category, setCategory] = useState(null);
   const [brand, setBrand] = useState(null);
-  const [search, setSearch] = useState("");
+  const [searchParams] = useSearchParams();
+  // ?q= : recherche lancée depuis la page 404.
+  const [search, setSearch] = useState(searchParams.get("q") || "");
   const [priceRange, setPriceRange] = useState([0, 5000]);
   const [loading, setLoading] = useState(true);
   const { klarna, alma } = usePaymentMethods();

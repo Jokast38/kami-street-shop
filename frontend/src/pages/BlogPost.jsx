@@ -3,6 +3,7 @@ import { useParams, Navigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import SEO, { SITE_URL } from "@/components/SEO";
 import { withImageAlt, markdownLinksToHtml } from "@/lib/html";
+import NotFound from "@/pages/NotFound";
 
 const stripHtml = (html) => (html || "").replace(/<[^>]+>/g, "").trim();
 
@@ -10,17 +11,20 @@ export default function BlogPost() {
   const { slug } = useParams();
   const [post, setPost] = useState(null);
   const [redirectTo, setRedirectTo] = useState(null);
+  const [introuvable, setIntrouvable] = useState(false);
   useEffect(() => {
     setPost(null);
     setRedirectTo(null);
+    setIntrouvable(false);
     // When an article's slug changes, the backend keeps a redirect record (old slug ->
     // new slug) instead of just 404ing old links — this is what makes that effective:
     // follow it to the new URL rather than rendering a dead end.
     api.get(`/blog/${slug}`).then(r => {
       if (r.data?.redirect) setRedirectTo(r.data.redirect);
       else setPost(r.data);
-    });
+    }).catch(e => { if (e?.response?.status === 404) setIntrouvable(true); });
   }, [slug]);
+  if (introuvable) return <NotFound titre="Article introuvable" />;
   if (redirectTo) return <Navigate to={`/blog/${redirectTo}`} replace />;
   if (!post) return <div className="p-12 text-center text-muted-foreground">Chargement...</div>;
 
