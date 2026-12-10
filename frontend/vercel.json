@@ -1,25 +1,80 @@
 {
   "redirects": [
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.kamistreet.fr"
+        }
+      ],
+      "destination": "https://kamistreet.fr/",
+      "statusCode": 301
+    },
+    {
       "source": "/:path*",
-      "has": [{ "type": "host", "value": "www.kamistreet.fr" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "www.kamistreet.fr"
+        }
+      ],
       "destination": "https://kamistreet.fr/:path*",
       "statusCode": 301
     }
   ],
   "rewrites": [
-    { "source": "/product/:slug", "destination": "/api/page?type=product&slug=:slug" },
-    { "source": "/product-category/:slug", "destination": "/api/page?type=category&slug=:slug" },
-    { "source": "/blog/:slug", "destination": "/api/page?type=blog&slug=:slug" },
-    { "source": "/shop", "destination": "/index.html" },
-    { "source": "/blog", "destination": "/index.html" },
-    { "source": "/checkout/success", "destination": "/index.html" },
-    { "source": "/checkout/cancel", "destination": "/index.html" },
-    { "source": "/mentions-legales", "destination": "/index.html" },
-    { "source": "/politique-confidentialite", "destination": "/index.html" },
-    { "source": "/cookies", "destination": "/index.html" },
-    { "source": "/admin", "destination": "/index.html" },
-    { "source": "/admin/:path*", "destination": "/index.html" },
-    { "source": "/:path*", "destination": "/api/page?type=404" }
+    {
+      "source": "/product/:slug",
+      "destination": "/api/page?type=product&slug=:slug"
+    },
+    {
+      "source": "/product-category/:slug",
+      "destination": "/api/page?type=category&slug=:slug"
+    },
+    {
+      "source": "/blog/:slug",
+      "destination": "/api/page?type=blog&slug=:slug"
+    },
+    {
+      "source": "/shop",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/blog",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/checkout/success",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/checkout/cancel",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/mentions-legales",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/politique-confidentialite",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/cookies",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/admin",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/:path*",
+      "destination": "/api/page?type=404"
+    }
   ]
 }
