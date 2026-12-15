@@ -8,6 +8,7 @@ import { useCart } from "@/context/CartContext";
 import { usePaymentMethods } from "@/context/PaymentMethodsContext";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
+import { gaEvent } from "@/lib/analytics";
 import KlarnaBadge from "@/components/KlarnaBadge";
 
 function AddressAutocomplete({ value, onSelect }) {
@@ -110,6 +111,10 @@ export default function CartDrawer() {
     setLoading(true);
     try {
       const endpoint = PROVIDER_ENDPOINTS[selectedProvider];
+      gaEvent("begin_checkout", {
+        currency: "EUR", value: total,
+        items: items.map((i) => ({ item_id: i.product_id, item_name: i.name, price: i.price, quantity: i.quantity })),
+      });
       const { data } = await api.post(endpoint, {
         items: items.map(i => ({
           product_id: i.product_id,

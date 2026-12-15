@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { gaEvent } from "@/lib/analytics";
 
 const CartContext = createContext(null);
 
@@ -32,6 +33,12 @@ export const CartProvider = ({ children }) => {
         return prev.map((i) => i === existing ? { ...i, quantity: i.quantity + item.quantity } : i);
       }
       return [...prev, item];
+    });
+    // Conversion GA4 « ajout au panier » (évènement standard add_to_cart).
+    gaEvent("add_to_cart", {
+      currency: "EUR",
+      value: Number(item.price || 0) * Number(item.quantity || 1),
+      items: [{ item_id: item.product_id, item_name: item.name, item_variant: item.variation_id || undefined, price: Number(item.price || 0), quantity: Number(item.quantity || 1) }],
     });
     toast.success(`${item.name} ajouté au panier`);
     setOpen(true);

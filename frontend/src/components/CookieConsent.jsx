@@ -1,15 +1,21 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-
-const CONSENT_KEY = "ks_cookie_consent";
+import { CONSENT_KEY, loadAnalytics, trackPhoneClicks } from "@/lib/analytics";
 
 export default function CookieConsent() {
   const [visible, setVisible] = useState(() => !localStorage.getItem(CONSENT_KEY));
 
+  // Visiteur qui a déjà accepté lors d'une visite précédente.
+  useEffect(() => {
+    loadAnalytics();
+    trackPhoneClicks();
+  }, []);
+
   const save = (value) => {
     localStorage.setItem(CONSENT_KEY, value);
     setVisible(false);
+    if (value === "accepted") loadAnalytics();
   };
 
   if (!visible) return null;
