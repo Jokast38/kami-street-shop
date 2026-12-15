@@ -37,6 +37,7 @@ from slugify import slugify
 from pymongo import ReturnDocument
 from pymongo.errors import PyMongoError
 from invoicing import generate_invoice_pdf
+from blog_links import corriger_liens
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / ".env")
@@ -3194,7 +3195,7 @@ async def sync_wp(user=Depends(current_staff)):
                     "wp_id": p["id"],
                     "title": decode_html((p.get("title") or {}).get("rendered", "")),
                     "slug": p.get("slug"),
-                    "content": await mirror_content_images((p.get("content") or {}).get("rendered", "")),
+                    "content": corriger_liens(await mirror_content_images((p.get("content") or {}).get("rendered", ""))),
                     "excerpt": strip_html((p.get("excerpt") or {}).get("rendered", "")),
                     "featured_image": featured,
                     "categories": [],
