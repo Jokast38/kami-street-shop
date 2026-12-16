@@ -114,6 +114,8 @@ yarn install
 | Variable | Description |
 |---|---|
 | `MONGO_URL` | URI de connexion MongoDB (Atlas ou local) |
+| `DB_BACKEND` | `mongo` (défaut) ou `supabase` : base utilisée (migration du 2026-12-15, voir `backend/scripts/migrate_to_supabase.py`) |
+| `SUPABASE_DATABASE_URL` | Avec `DB_BACKEND=supabase` : adresse Postgres du **pooler** Supabase (Render n'a pas d'IPv6), données dans le schéma `kami` |
 | `DB_NAME` | Nom de la base dédiée à Kami Street (ex: `kamistreet_db`) — **ne pas partager avec d'autres projets** pour éviter les collisions de collections |
 | `CORS_ORIGINS` | Origines autorisées pour le CORS (`*` en dev) |
 | `JWT_SECRET` / `JWT_ALG` | Secret et algorithme de signature des tokens admin |

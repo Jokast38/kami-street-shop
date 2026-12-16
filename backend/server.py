@@ -35,7 +35,6 @@ import stripe
 import pandas as pd
 from slugify import slugify
 from pymongo import ReturnDocument
-from pymongo.errors import PyMongoError
 from invoicing import generate_invoice_pdf
 from blog_links import corriger_liens
 
@@ -124,13 +123,30 @@ SUPABASE_ANON_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.ge
 GOOGLE_PLACES_API_KEY = os.environ.get("GOOGLE_PLACES_API_KEY", "")
 GOOGLE_PLACE_ID = os.environ.get("GOOGLE_PLACE_ID", "")
 
-# MongoDB
-client = AsyncIOMotorClient(
-    MONGO_URL,
-    serverSelectionTimeoutMS=int(os.environ.get("MONGO_SERVER_SELECTION_TIMEOUT_MS", "5000")),
-    connectTimeoutMS=int(os.environ.get("MONGO_CONNECT_TIMEOUT_MS", "5000")),
-    socketTimeoutMS=int(os.environ.get("MONGO_SOCKET_TIMEOUT_MS", "10000")),
-)
+# Base de données. DB_BACKEND choisit le moteur :
+#   - "mongo" (défaut) : MongoDB Atlas via Motor (MONGO_URL / DB_NAME) ;
+#   - "supabase" : Postgres Supabase via pgdoc.py (SUPABASE_DATABASE_URL, adresse du
+#     pooler : Render n'a pas d'IPv6), même interface que Motor, données dans le schéma
+#     `kami` (copiées par scripts/migrate_to_supabase.py).
+# Revenir en arrière = remettre DB_BACKEND=mongo.
+DB_BACKEND = (os.environ.get("DB_BACKEND") or "mongo").strip().lower()
+if DB_BACKEND == "supabase":
+    from pgdoc import PgClient
+
+    _pg_dsn = os.environ.get("SUPABASE_DATABASE_URL", "")
+    if not _pg_dsn:
+        raise RuntimeError("DB_BACKEND=supabase mais SUPABASE_DATABASE_URL est vide")
+    client = PgClient(_pg_dsn, schema=os.environ.get("SUPABASE_DB_SCHEMA", "kami"),
+                      max_size=int(os.environ.get("PGDOC_POOL_MAX") or 5))
+elif DB_BACKEND == "mongo":
+    client = AsyncIOMotorClient(
+        MONGO_URL,
+        serverSelectionTimeoutMS=int(os.environ.get("MONGO_SERVER_SELECTION_TIMEOUT_MS", "5000")),
+        connectTimeoutMS=int(os.environ.get("MONGO_CONNECT_TIMEOUT_MS", "5000")),
+        socketTimeoutMS=int(os.environ.get("MONGO_SOCKET_TIMEOUT_MS", "10000")),
+    )
+else:
+    raise RuntimeError(f"DB_BACKEND inconnu : {DB_BACKEND!r} (attendu : mongo ou supabase)")
 db = client[DB_NAME]
 
 # App
@@ -609,13 +625,14 @@ async def _initialize_database():
             await db.products.create_index("slug", unique=True, sparse=True)
             await db.blog.create_index("slug", unique=True, sparse=True)
             await db.orders.create_index("order_no", unique=True, sparse=True)
-            logging.info("MongoDB ready")
+            logging.info("Database ready (%s)", DB_BACKEND)
             app.state.mongo_ready = True
-            app.state.sync_task = asyncio.create_task(_auto_sync_loop())
+            if os.environ.get("DISABLE_BACKGROUND_JOBS") != "1":
+                app.state.sync_task = asyncio.create_task(_auto_sync_loop())
             return
-        except PyMongoError as exc:
+        except Exception as exc:  # PyMongoError (Mongo) ou asyncpg/OSError (Supabase)
             app.state.mongo_ready = False
-            logging.error("MongoDB unavailable during startup; retrying in 15s: %s", exc)
+            logging.error("Database unavailable during startup; retrying in 15s: %s", exc)
             await asyncio.sleep(15)
 
 
