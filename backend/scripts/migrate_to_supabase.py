@@ -73,7 +73,23 @@ async def _pg():
     url = os.getenv("KAMI_PG_URL") or ENV.get("SUPABASE_DATABASE_URL")
     if not url:
         sys.exit("SUPABASE_DATABASE_URL manquant dans .env")
-    con = await asyncpg.connect(url, statement_cache_size=0, timeout=30)
+    from urllib.parse import urlparse
+    try:
+        u = urlparse(url)
+        cible = f"{u.username}@{u.hostname}:{u.port}"
+    except ValueError:
+        cible = "adresse illisible"
+    source = "KAMI_PG_URL" if os.getenv("KAMI_PG_URL") else "SUPABASE_DATABASE_URL du .env"
+    print(f"Supabase : {cible} (depuis {source})", flush=True)
+    try:
+        con = await asyncpg.connect(url, statement_cache_size=0, timeout=30)
+    except OSError as e:
+        sys.exit(
+            f"\nConnexion impossible ({e}).\n"
+            "- L'hôte doit être aws-0-eu-west-1.pooler.supabase.com et l'utilisateur postgres.<ref> "
+            "(Supabase -> Connect -> Session pooler) ; l'adresse directe db.<ref>.supabase.co ne passe pas sans IPv6.\n"
+            "- Si l'hôte affiché est bizarre : encoder le mot de passe (@ -> %40, # -> %23, / -> %2F, : -> %3A, % -> %25)."
+        )
     await con.set_type_codec("jsonb", encoder=lambda v: json.dumps(v, ensure_ascii=False),
                              decoder=json.loads, schema="pg_catalog")
     return con
