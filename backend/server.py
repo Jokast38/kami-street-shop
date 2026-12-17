@@ -3144,7 +3144,7 @@ async def sync_woo(user=Depends(current_staff)):
             if not items:
                 break
             for p in items:
-                existing_product = await db.products.find_one({"woo_id": p["id"]}, {"_id": 0, "price": 1, "featured": 1})
+                existing_product = await db.products.find_one({"woo_id": p["id"]}, {"_id": 0, "price": 1, "featured": 1, "stock": 1, "preorder": 1})
                 regular_price = _woo_money(p.get("regular_price"))
                 current_price = _woo_money(p.get("price"))
                 if regular_price is None:
@@ -3180,14 +3180,14 @@ async def sync_woo(user=Depends(current_staff)):
                     "price": regular_price,
                     "regular_price": regular_price,
                     "sale_price": sale_price,
-                    "stock": p.get("stock_quantity") or 0,
+                    "stock": (existing_product or {}).get("stock") if existing_product is not None else (p.get("stock_quantity") or 0),
                     "sku": p.get("sku") or "",
                     "categories": [c["slug"] for c in p.get("categories", [])],
                     "brands": [b["slug"] for b in p.get("brands", [])],
                     "images": [await mirror_image_to_supabase(img["src"]) for img in p.get("images", []) if img.get("src")],
                     "variations": variations,
                     "featured": (existing_product or {}).get("featured", p.get("featured", False)),
-                    "preorder": bool(meta.get("_imooving_source_id")),
+                    "preorder": (existing_product or {}).get("preorder") if existing_product is not None else bool(meta.get("_imooving_source_id")),
                     "active": p.get("status") == "publish",
                     "wc_status": p.get("status"),
                     "updated_at": now_iso(),
