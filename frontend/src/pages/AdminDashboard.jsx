@@ -186,7 +186,7 @@ function ProductsPanel({ items, authAxios, reload }) {
   const [newImageUrl, setNewImageUrl] = useState("");
   const [page, setPage] = useState(1);
 
-  const emptyProd = { name: "", description: "", short_description: "", price: 0, sale_price: null, stock: 0, categories: "", brands: "", images: [], featured: false, active: true, bundle_enabled: false, bundle_quantity: 2, bundle_price: null, variations: [], gtin: "" };
+  const emptyProd = { name: "", description: "", short_description: "", price: 0, sale_price: null, stock: 0, categories: "", brands: "", images: [], featured: false, active: true, preorder: false, bundle_enabled: false, bundle_quantity: 2, bundle_price: null, variations: [], gtin: "" };
   const [form, setForm] = useState(emptyProd);
 
   const filtered = statusFilter === "all" ? items : items.filter(p => (p.wc_status || (p.active ? "publish" : "draft")) === statusFilter);
@@ -279,6 +279,41 @@ function ProductsPanel({ items, authAxios, reload }) {
     toast.success("Supprimé"); reload();
   };
 
+  // Applies a partial change (ex: juste le stock ou juste preorder) sans passer par le
+  // formulaire complet, en renvoyant quand même le produit entier : le PUT remplace tout
+  // le document ProductIn, donc omettre un champ reviendrait à l'effacer.
+  const quickUpdate = async (p, overrides) => {
+    const body = {
+      name: p.name, slug: p.slug, description: p.description || "", short_description: p.short_description || "",
+      price: p.price, sale_price: p.sale_price ?? null, stock: p.stock ?? 0,
+      categories: p.categories || [], brands: p.brands || [], images: p.images || [],
+      variations: p.variations || [], featured: !!p.featured, active: p.active !== false,
+      preorder: !!p.preorder, bundle_enabled: !!p.bundle_enabled,
+      bundle_quantity: p.bundle_quantity || 2, bundle_price: p.bundle_price ?? null, gtin: p.gtin || null,
+      ...overrides,
+    };
+    try {
+      await authAxios.put(`/admin/products/${p.id}`, body);
+      toast.success("Produit mis à jour");
+      reload();
+    } catch { toast.error("Erreur"); }
+  };
+
+  const toggleStock = (p) => {
+    const isOut = (p.stock ?? 0) <= 0;
+    if (isOut) {
+      const qty = window.prompt("Quantité à remettre en stock :", "10");
+      if (qty === null) return;
+      const n = parseInt(qty, 10);
+      if (!Number.isFinite(n) || n <= 0) return;
+      quickUpdate(p, { stock: n });
+    } else {
+      quickUpdate(p, { stock: 0 });
+    }
+  };
+
+  const togglePreorder = (p) => quickUpdate(p, { preorder: !p.preorder });
+
   return (
     <div>
       <div className="flex justify-between mb-4 items-center flex-wrap gap-3">
@@ -302,6 +337,7 @@ function ProductsPanel({ items, authAxios, reload }) {
           <thead className="bg-secondary"><tr>
             <th className="text-left p-3">Image</th><th className="text-left p-3">Nom</th>
             <th className="text-left p-3">Prix</th><th className="text-left p-3">Stock</th>
+            <th className="text-left p-3">Disponibilité</th>
             <th className="text-left p-3">Statut WP</th><th className="text-left p-3">Actif (boutique)</th><th></th>
           </tr></thead>
           <tbody>
@@ -322,6 +358,29 @@ function ProductsPanel({ items, authAxios, reload }) {
                   <td className="p-3 font-medium">{p.name}</td>
                   <td className="p-3">{p.price?.toFixed(2)} €</td>
                   <td className="p-3">{p.stock}</td>
+                  <td className="p-3">
+                    <div className="flex flex-col items-start gap-1">
+                      <span className={`px-2 py-0.5 text-xs uppercase ${(p.stock ?? 0) <= 0 && !p.preorder ? "bg-destructive text-white" : p.preorder ? "bg-black text-accent" : "bg-emerald-100 text-emerald-700"}`}>
+                        {(p.stock ?? 0) <= 0 && !p.preorder ? "Rupture de stock" : p.preorder ? "Précommande" : "En stock"}
+                      </span>
+                      <div className="flex gap-1">
+                        <Button
+                          size="sm" variant="outline" className="rounded-none h-6 px-2 text-[11px]"
+                          onClick={() => toggleStock(p)}
+                          data-testid={`toggle-stock-${p.id}`}
+                        >
+                          {(p.stock ?? 0) <= 0 ? "Remettre en stock" : "Marquer en rupture"}
+                        </Button>
+                        <Button
+                          size="sm" variant="outline" className="rounded-none h-6 px-2 text-[11px]"
+                          onClick={() => togglePreorder(p)}
+                          data-testid={`toggle-preorder-${p.id}`}
+                        >
+                          {p.preorder ? "Retirer précommande" : "Mettre en précommande"}
+                        </Button>
+                      </div>
+                    </div>
+                  </td>
                   <td className="p-3">
                     <span className={`px-2 py-1 text-xs uppercase ${wcStatus === "publish" ? "bg-accent text-black" : "bg-secondary"}`}>
                       {WC_STATUS_LABELS[wcStatus] || wcStatus}
@@ -482,6 +541,10 @@ function ProductsPanel({ items, authAxios, reload }) {
 
             <div className="flex items-center gap-2"><Switch checked={form.featured} onCheckedChange={v => setForm({ ...form, featured: v })} /> <Label>Produit phare</Label></div>
             <div className="flex items-center gap-2"><Switch checked={form.active} onCheckedChange={v => setForm({ ...form, active: v })} /> <Label>Actif</Label></div>
+            <div className="flex items-center gap-2">
+              <Switch checked={!!form.preorder} onCheckedChange={v => setForm({ ...form, preorder: v })} data-testid="product-preorder-switch" />
+              <Label>Disponible en précommande (affiche un badge "Précommande" et reste achetable même à 0 en stock)</Label>
+            </div>
             <Button onClick={save} className="cta-primary rounded-none w-full" data-testid="product-form-save">Enregistrer</Button>
           </div>
         </DialogContent>

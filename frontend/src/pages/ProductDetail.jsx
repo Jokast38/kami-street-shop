@@ -36,6 +36,7 @@ export default function ProductDetail() {
 
   const shortDesc = p.short_description || (p.description || "").slice(0, 150);
   const metaDescription = `${p.name} au meilleur prix chez Kami Street : ${currentPrice.toFixed(2)} €. ${shortDesc}`.slice(0, 160);
+  const outOfStock = !p.preorder && (p.stock ?? 0) <= 0;
 
   const productJsonLd = {
     "@context": "https://schema.org",
@@ -52,7 +53,9 @@ export default function ProductDetail() {
       "priceCurrency": "EUR",
       "price": currentPrice,
       "itemCondition": "https://schema.org/NewCondition",
-      "availability": (p.stock || 0) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+      "availability": p.preorder
+        ? "https://schema.org/PreOrder"
+        : (p.stock || 0) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
       "seller": { "@type": "Organization", "name": "Kami Street" },
     },
   };
@@ -89,7 +92,12 @@ export default function ProductDetail() {
               Précommande
             </span>
           )}
-          <img src={images[activeImg]} alt={p.name} className="w-full h-full object-cover" />
+          {outOfStock && (
+            <span className="absolute top-3 left-3 z-10 bg-destructive text-white text-xs font-bold uppercase tracking-wider px-3 py-1.5" data-testid="out-of-stock-badge">
+              Rupture de stock
+            </span>
+          )}
+          <img src={images[activeImg]} alt={p.name} className={`w-full h-full object-cover ${outOfStock ? "grayscale opacity-60" : ""}`} />
         </motion.div>
         {images.length > 1 && (
           <div className="flex flex-wrap gap-2 mt-3">
@@ -141,12 +149,18 @@ export default function ProductDetail() {
 
         <div className="flex items-center gap-4 mb-6 flex-wrap">
           <div className="flex items-center border border-border shrink-0">
-            <button onClick={() => setQty(Math.max(1, qty - 1))} className="p-3 hover:bg-secondary"><Minus className="w-4 h-4" /></button>
+            <button onClick={() => setQty(Math.max(1, qty - 1))} className="p-3 hover:bg-secondary" disabled={outOfStock}><Minus className="w-4 h-4" /></button>
             <span className="px-6 font-bold" data-testid="product-qty">{qty}</span>
-            <button onClick={() => setQty(qty + 1)} className="p-3 hover:bg-secondary"><Plus className="w-4 h-4" /></button>
+            <button onClick={() => setQty(qty + 1)} className="p-3 hover:bg-secondary" disabled={outOfStock}><Plus className="w-4 h-4" /></button>
           </div>
-          <Button className="cta-primary rounded-none flex-1 min-w-0 h-12" onClick={handleAdd} data-testid="add-to-cart-btn">
-            <ShoppingBag className="w-4 h-4 mr-2 shrink-0" /> <span className="truncate">Ajouter au panier</span>
+          <Button
+            className="cta-primary rounded-none flex-1 min-w-0 h-12 disabled:opacity-50 disabled:cursor-not-allowed"
+            onClick={handleAdd}
+            disabled={outOfStock}
+            data-testid="add-to-cart-btn"
+          >
+            <ShoppingBag className="w-4 h-4 mr-2 shrink-0" />
+            <span className="truncate">{outOfStock ? "Rupture de stock" : p.preorder ? "Précommander" : "Ajouter au panier"}</span>
           </Button>
         </div>
 

@@ -285,6 +285,7 @@ class ProductIn(BaseModel):
     variations: List[ProductVariation] = []
     featured: bool = False
     active: bool = True
+    preorder: bool = False
     bundle_enabled: bool = False
     bundle_quantity: int = 2
     bundle_price: Optional[float] = None
