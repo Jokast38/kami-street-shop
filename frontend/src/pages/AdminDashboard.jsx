@@ -1002,6 +1002,21 @@ function BannersPanel({ items, authAxios, reload }) {
   const [editing, setEditing] = useState(null);
   const empty = { title: "", subtitle: "", promo_label: "", image: "", cta_text: "Shop Now", cta_link: "/shop", active: true, order: 0 };
   const [form, setForm] = useState(empty);
+  const [christmasEnabled, setChristmasEnabled] = useState(false);
+  const [christmasSaving, setChristmasSaving] = useState(false);
+
+  useEffect(() => {
+    authAxios.get("/site-theme").then(r => setChristmasEnabled(!!r.data?.christmas_enabled)).catch(() => {});
+  }, [authAxios]);
+
+  const toggleChristmas = async (next) => {
+    setChristmasSaving(true);
+    try {
+      await authAxios.put("/admin/settings/theme", { christmas_enabled: next });
+      setChristmasEnabled(next);
+      toast.success(next ? "Habillage de Noël activé" : "Habillage de Noël désactivé");
+    } catch { toast.error("Erreur"); } finally { setChristmasSaving(false); }
+  };
 
   const save = async () => {
     try {
@@ -1015,6 +1030,13 @@ function BannersPanel({ items, authAxios, reload }) {
 
   return (
     <div>
+      <div className="border border-border p-4 mb-6 flex items-center justify-between gap-4 flex-wrap" data-testid="christmas-theme-toggle">
+        <div>
+          <div className="font-bold">🎄 Habillage saisonnier — Noël</div>
+          <div className="text-xs text-muted-foreground">Active une animation de neige sur tout le site pendant la période des fêtes.</div>
+        </div>
+        <Switch checked={christmasEnabled} onCheckedChange={toggleChristmas} disabled={christmasSaving} data-testid="christmas-theme-switch" />
+      </div>
       <div className="flex justify-between mb-4">
         <h2 className="display text-xl font-bold">Bannières ({items.length})</h2>
         <Button onClick={() => { setEditing(null); setForm(empty); setOpen(true); }} className="cta-primary rounded-none"><Plus className="w-4 h-4 mr-2" />Nouvelle</Button>

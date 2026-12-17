@@ -6,6 +6,7 @@ import Footer from "@/components/Footer";
 import CartDrawer from "@/components/CartDrawer";
 import ChatWidget from "@/components/ChatWidget";
 import CookieConsent from "@/components/CookieConsent";
+import SeasonalDecorations from "@/components/SeasonalDecorations";
 import Home from "@/pages/Home";
 import Shop from "@/pages/Shop";
 import CategoryPage from "@/pages/CategoryPage";
@@ -35,6 +36,7 @@ function StoreLayout({ children }) {
       <CartDrawer />
       <ChatWidget />
       <CookieConsent />
+      <SeasonalDecorations />
     </div>
   );
 }

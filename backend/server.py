@@ -391,6 +391,10 @@ class PaymentSettingsIn(BaseModel):
     alma_enabled: bool = False
 
 
+class SiteThemeIn(BaseModel):
+    christmas_enabled: bool = False
+
+
 class InvoiceItemIn(BaseModel):
     ref: str = ""
     name: str
@@ -1019,6 +1023,20 @@ async def admin_get_payment_settings(user=Depends(current_admin)):
 @api.put("/admin/settings/payments")
 async def admin_update_payment_settings(body: PaymentSettingsIn, user=Depends(current_admin)):
     await db.settings.update_one({"id": "payment_settings"}, {"$set": body.model_dump()}, upsert=True)
+    return {"ok": True}
+
+
+@api.get("/site-theme")
+async def get_site_theme():
+    """Public, unauthenticated: lets the storefront know whether to show the
+    seasonal dressing (snow overlay, festive accents) without needing a login."""
+    doc = await db.settings.find_one({"id": "site_theme"}, {"_id": 0})
+    return {"christmas_enabled": bool(doc and doc.get("christmas_enabled"))}
+
+
+@api.put("/admin/settings/theme")
+async def admin_update_site_theme(body: SiteThemeIn, user=Depends(current_staff)):
+    await db.settings.update_one({"id": "site_theme"}, {"$set": body.model_dump()}, upsert=True)
     return {"ok": True}
 
 
