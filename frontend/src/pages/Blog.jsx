@@ -16,7 +16,7 @@ export default function Blog() {
   return (
     <div className="max-w-7xl mx-auto px-6 py-12">
       <SEO
-        title="Le Journal Kami Street — Actus Mobilité Électrique"
+        title="Le Journal : actus et conseils mobilité électrique | Kami Street"
         description="Conseils, actualités et guides d'achat sur la mobilité électrique : fatbikes, scooters et trottinettes. Le journal Kami Street pour bien choisir."
         path="/blog"
       />

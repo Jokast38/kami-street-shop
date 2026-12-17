@@ -18,6 +18,7 @@ import CheckoutCancel from "@/pages/CheckoutCancel";
 import LegalNotice from "@/pages/LegalNotice";
 import PrivacyPolicy from "@/pages/PrivacyPolicy";
 import CookiePolicy from "@/pages/CookiePolicy";
+import Contact from "@/pages/Contact";
 import NotFound from "@/pages/NotFound";
 import RequireAdmin from "@/components/RequireAdmin";
 
@@ -55,6 +56,7 @@ export default function App() {
       <Route path="/mentions-legales" element={<StoreLayout><LegalNotice /></StoreLayout>} />
       <Route path="/politique-confidentialite" element={<StoreLayout><PrivacyPolicy /></StoreLayout>} />
       <Route path="/cookies" element={<StoreLayout><CookiePolicy /></StoreLayout>} />
+      <Route path="/contact" element={<StoreLayout><Contact /></StoreLayout>} />
       <Route
         path="/admin/login"
         element={

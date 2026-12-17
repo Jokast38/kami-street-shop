@@ -45,6 +45,10 @@ function readSitemapPaths() {
     .filter((p) => p && p !== "/" && p !== null);
 }
 
+// Pages fixes hors sitemap, pré-rendues pour qu'elles servent leur propre
+// titre (2026-12-17).
+const PAGES_FIXES = ["/mentions-legales", "/politique-confidentialite", "/cookies", "/contact"];
+
 function serveBuildDir() {
   const server = http.createServer((req, res) => {
     let urlPath = decodeURIComponent(req.url.split("?")[0]);
@@ -81,6 +85,22 @@ async function prerenderPath(browser, urlPath) {
     // Product/category/blog pages fetch their data async; give react-helmet-async
     // a tick after the network settles to flush the <head> tags it injects.
     await new Promise((r) => setTimeout(r, 300));
+    // Un seul <title> et une seule description par page (2026-12-17) : le
+    // titre / la description génériques d'index.html (data-static) restaient
+    // à côté de ceux de la page (react-helmet-async), et les robots lisaient
+    // « Fatbikes Électriques à Épinay-sur-Seine » partout.
+    const nettoyage = await page.evaluate(() => {
+      const retirer = (sel) => {
+        const statiques = document.querySelectorAll(`${sel}[data-static]`);
+        const autres = [...document.querySelectorAll(sel)].filter((el) => !el.hasAttribute("data-static"));
+        if (autres.length) statiques.forEach((el) => el.remove());
+        return autres.length > 0;
+      };
+      const titre = retirer("title");
+      retirer('meta[name="description"]');
+      return { titre, valeur: document.title };
+    });
+    if (!nettoyage.titre) console.warn(`[prerender] titre generique garde pour ${urlPath}`);
     const html = await page.content();
     const outDir = path.join(BUILD_DIR, urlPath);
     fs.mkdirSync(outDir, { recursive: true });
@@ -105,7 +125,7 @@ async function runPool(items, worker, concurrency) {
 }
 
 async function main() {
-  const paths = readSitemapPaths();
+  const paths = [...new Set([...readSitemapPaths(), ...PAGES_FIXES])];
   if (paths.length === 0) return;
 
   console.log(`[prerender] ${paths.length} pages a prerendre...`);

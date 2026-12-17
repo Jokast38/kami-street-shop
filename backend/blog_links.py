@@ -23,7 +23,8 @@ CORRESPONDANCES = {
     "/blog/trottinette-electrique-pas-cher-guide": "/blog/trottinette-electrique-pas-cher",
     "/blog/trottinette-magasin": "/blog/trottinette-electrique-magasin",
     "/blog/entretien-fatbike": None,
-    "/contact-kamistreet": None,
+    # Page Contact en ligne depuis le 2026-12-17 (avant : lien retiré).
+    "/contact-kamistreet": "/contact",
 }
 
 # <a ... href="ANCIEN..." ...>texte</a>

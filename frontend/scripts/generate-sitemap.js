@@ -24,6 +24,7 @@ const FALLBACK_XML = `<?xml version="1.0" encoding="UTF-8"?>
   <url><loc>${SITE_URL}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
   <url><loc>${SITE_URL}/shop</loc><changefreq>daily</changefreq><priority>0.9</priority></url>
   <url><loc>${SITE_URL}/blog</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>${SITE_URL}/contact</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
 </urlset>
 `;
 

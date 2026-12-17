@@ -80,6 +80,7 @@ export default function Footer() {
               <Phone className="w-4 h-4 shrink-0" />
               <a href="tel:+33180907251" className="hover:text-accent">+33 1 80 90 72 51</a>
             </li>
+            <li><Link to="/contact" className="hover:text-accent font-semibold">Nous écrire →</Link></li>
           </ul>
         </div>
       </div>

@@ -17,6 +17,7 @@ export default function Navbar() {
     { to: "/", label: "Accueil" },
     { to: "/shop", label: "Shop" },
     { to: "/blog", label: "Journal" },
+    { to: "/contact", label: "Contact" },
   ];
 
   const logoSrc = theme === "dark" ? "/logo/logo-kami-offwhite.png" : "/logo/kami-street-black.png";

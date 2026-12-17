@@ -27,16 +27,31 @@ async function getTemplate(host) {
   return template;
 }
 
+// Renvoie false (n'existe pas), true (existe, ou API en difficulté : on ne
+// déclare pas 404 à tort) ou l'objet renvoyé par l'API.
 async function existe(type, slug) {
   const chemin = CHEMINS[type];
   if (!chemin || !slug) return false;
   try {
     const r = await fetch(`${API}/api/${chemin}/${encodeURIComponent(slug)}`, { signal: AbortSignal.timeout(8000) });
     if (r.status === 404) return false;
-    return true; // 200, ou API en difficulté : on ne déclare pas 404 à tort
+    if (!r.ok) return true;
+    return (await r.json().catch(() => null)) || true;
   } catch {
     return true;
   }
+}
+
+const echapper = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+// Titre propre à la page (2026-12-17), comme src/components/SEO.jsx :
+// « nom du produit / de la catégorie / titre de l'article | Kami Street ».
+function avecTitre(html, data) {
+  const brut = data && typeof data === "object" ? (data.name || data.title || "") : "";
+  const nom = String(brut).replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+  if (!nom) return html;
+  const titre = /kami street/i.test(nom) ? nom : `${nom} | Kami Street`;
+  return html.replace(/<title[^>]*>[\s\S]*?<\/title>/i, `<title data-static>${echapper(titre)}</title>`);
 }
 
 module.exports = async (req, res) => {
@@ -50,9 +65,10 @@ module.exports = async (req, res) => {
     return;
   }
   res.setHeader("Content-Type", "text/html; charset=utf-8");
-  if (type !== "404" && (await existe(type, slug))) {
+  const trouve = type !== "404" ? await existe(type, slug) : false;
+  if (trouve) {
     res.setHeader("Cache-Control", "public, max-age=0, s-maxage=300");
-    res.status(200).send(html);
+    res.status(200).send(avecTitre(html, trouve));
     return;
   }
   res.setHeader("Cache-Control", "public, max-age=0, s-maxage=300");

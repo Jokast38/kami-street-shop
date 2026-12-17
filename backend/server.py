@@ -1742,6 +1742,70 @@ async def sync_inbox_emails() -> int:
     return inserted
 
 
+# ----------------------------- Formulaire de contact (2026-12-17) -----------------------------
+# Page /contact du site : nom, téléphone, email, modèle (facultatif), message.
+# Le message arrive dans la Messagerie du dashboard (db.emails, « received »,
+# non lu) et chaque collaborateur est prévenu par email.
+class ContactIn(BaseModel):
+    nom: str = Field(..., min_length=2, max_length=120)
+    telephone: str = Field(..., min_length=6, max_length=30)
+    email: EmailStr
+    modele: Optional[str] = Field(None, max_length=200)
+    message: str = Field(..., min_length=5, max_length=5000)
+    page: Optional[str] = Field(None, max_length=300)
+    site_web: Optional[str] = None  # piège à robots : champ caché, doit rester vide
+
+
+_CONTACT_ENVOIS: Dict[str, List[float]] = {}
+CONTACT_MAX_PAR_HEURE = 5
+
+
+def _contact_trop_frequent(ip: str) -> bool:
+    maintenant = time.time()
+    recents = [t for t in _CONTACT_ENVOIS.get(ip, []) if maintenant - t < 3600]
+    if len(recents) >= CONTACT_MAX_PAR_HEURE:
+        _CONTACT_ENVOIS[ip] = recents
+        return True
+    _CONTACT_ENVOIS[ip] = recents + [maintenant]
+    return False
+
+
+@api.post("/contact")
+async def contact(body: ContactIn, request: Request):
+    if body.site_web:  # robot : on répond comme si tout allait bien
+        return {"ok": True}
+    tel = re.sub(r"[^\d+]", "", body.telephone)
+    if len(re.sub(r"\D", "", tel)) < 9:
+        raise HTTPException(400, "Numéro de téléphone invalide")
+    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "") or "").split(",")[0].strip()
+    if _contact_trop_frequent(ip or "inconnu"):
+        raise HTTPException(429, "Trop de messages envoyés, réessayez dans une heure ou appelez-nous au 01 80 90 72 51.")
+    nom = " ".join(body.nom.split())
+    modele = " ".join((body.modele or "").split())
+    e = html.escape
+    sujet = f"Contact site : {nom}" + (f" ({modele})" if modele else "")
+    corps = f"""
+      <p><b>Nom :</b> {e(nom)}<br>
+      <b>Téléphone :</b> <a href="tel:{e(tel)}">{e(body.telephone.strip())}</a><br>
+      <b>Email :</b> <a href="mailto:{e(body.email)}">{e(body.email)}</a><br>
+      <b>Modèle qui l'intéresse :</b> {e(modele) or "—"}</p>
+      <p><b>Message :</b><br>{e(body.message.strip()).replace(chr(10), "<br>")}</p>
+      <p style="color:#888;font-size:12px">Envoyé depuis {e(body.page or "/contact")} le {datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%M")} (UTC).</p>
+    """
+    await db.emails.insert_one({
+        "id": str(uuid.uuid4()), "direction": "received", "category": "contact_form",
+        "from_email": body.email.lower(), "from_name": nom, "to_email": SMTP_USER or COMPANY_LEGAL["email"], "to_name": "Kami Street",
+        "subject": sujet, "html": corps, "text": body.message.strip(),
+        "telephone": tel, "modele": modele, "status": "received", "read": False, "created_at": now_iso(),
+    })
+    staff = await db.users.find({"role": {"$in": ["admin", "employee"]}}, {"_id": 0, "email": 1}).to_list(200)
+    recipients = {s["email"] for s in staff if s.get("email")} or {ADMIN_EMAIL}
+    html_body = email_template("Nouveau message du formulaire de contact", corps + "<p>Répondez depuis l'onglet Messagerie du dashboard ou rappelez la personne.</p>")
+    for staff_email in recipients:
+        await send_email(staff_email, "Kami Street", sujet, html_body, category="contact_notification")
+    return {"ok": True}
+
+
 @api.get("/admin/emails")
 async def list_emails(direction: Optional[str] = None, search: Optional[str] = None, user=Depends(current_staff)):
     q: Dict[str, Any] = {}
@@ -4005,7 +4069,7 @@ SITEMAP_SITE_URL = "https://kamistreet.fr"
 async def sitemap():
     from fastapi.responses import Response
 
-    urls = [f"{SITEMAP_SITE_URL}/", f"{SITEMAP_SITE_URL}/shop", f"{SITEMAP_SITE_URL}/blog"]
+    urls = [f"{SITEMAP_SITE_URL}/", f"{SITEMAP_SITE_URL}/shop", f"{SITEMAP_SITE_URL}/blog", f"{SITEMAP_SITE_URL}/contact"]
     products = await db.products.find({"active": True}, {"slug": 1, "updated_at": 1, "_id": 0}).to_list(5000)
     for p in products:
         urls.append((f"{SITEMAP_SITE_URL}/product/{p['slug']}", p.get("updated_at")))
