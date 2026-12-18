@@ -1216,10 +1216,29 @@ function BannersPanel({ items, authAxios, reload }) {
   const [form, setForm] = useState(empty);
   const [christmasEnabled, setChristmasEnabled] = useState(false);
   const [christmasSaving, setChristmasSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
     authAxios.get("/site-theme").then(r => setChristmasEnabled(!!r.data?.christmas_enabled)).catch(() => {});
   }, [authAxios]);
+
+  const uploadImage = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const { data } = await authAxios.post("/admin/uploads/image", fd, { headers: { "Content-Type": "multipart/form-data" } });
+      setForm(f => ({ ...f, image: data.url }));
+      toast.success("Image envoyée");
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || "Erreur lors de l'envoi de l'image");
+    } finally {
+      setUploading(false);
+      e.target.value = "";
+    }
+  };
 
   const toggleChristmas = async (next) => {
     setChristmasSaving(true);
@@ -1289,7 +1308,18 @@ function BannersPanel({ items, authAxios, reload }) {
               <Label>Titre promo (badge rouge sur l'image, optionnel)</Label>
               <Input placeholder="Ex: -20% / SOLDES" value={form.promo_label} onChange={e => setForm({ ...form, promo_label: e.target.value })} />
             </div>
-            <div><Label>Image (URL)</Label><Input value={form.image} onChange={e => setForm({ ...form, image: e.target.value })} /></div>
+            <div>
+              <Label>Image</Label>
+              <Input value={form.image} onChange={e => setForm({ ...form, image: e.target.value })} placeholder="Coller une URL d'image..." />
+              {form.image && <img src={form.image} alt="" className="w-full aspect-video object-cover mt-2 border border-border" />}
+              <div className="mt-2">
+                <label className="inline-flex items-center gap-2 text-sm border border-dashed border-border px-4 py-2 cursor-pointer hover:border-accent transition-colors" data-testid="banner-image-upload-label">
+                  <Image className="w-4 h-4" />
+                  {uploading ? "Envoi en cours..." : "Uploader une image"}
+                  <input type="file" accept="image/*" className="hidden" onChange={uploadImage} disabled={uploading} data-testid="banner-image-upload-input" />
+                </label>
+              </div>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div><Label>Texte CTA</Label><Input value={form.cta_text} onChange={e => setForm({ ...form, cta_text: e.target.value })} /></div>
               <div><Label>Lien CTA</Label><Input value={form.cta_link} onChange={e => setForm({ ...form, cta_link: e.target.value })} /></div>
