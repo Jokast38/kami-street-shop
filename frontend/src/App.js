@@ -6,6 +6,7 @@ import Footer from "@/components/Footer";
 import CartDrawer from "@/components/CartDrawer";
 import ChatWidget from "@/components/ChatWidget";
 import CookieConsent from "@/components/CookieConsent";
+import PageViewTracker from "@/components/PageViewTracker";
 import SeasonalDecorations from "@/components/SeasonalDecorations";
 import Home from "@/pages/Home";
 import Shop from "@/pages/Shop";
@@ -44,6 +45,8 @@ function StoreLayout({ children }) {
 
 export default function App() {
   return (
+    <>
+    <PageViewTracker />
     <Routes>
       <Route path="/" element={<StoreLayout><Home /></StoreLayout>} />
       <Route path="/shop" element={<StoreLayout><Shop /></StoreLayout>} />
@@ -76,5 +79,6 @@ export default function App() {
       {/* Toute autre adresse : page 404 utile (le serveur renvoie le statut 404). */}
       <Route path="*" element={<StoreLayout><NotFound /></StoreLayout>} />
     </Routes>
+    </>
   );
 }

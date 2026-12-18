@@ -15,19 +15,51 @@ const hasConsent = () => {
   }
 };
 
+// Seul le vrai domaine est suivi (18/12/2026) : les adresses de test Vercel
+// (*.vercel.app) et le poste local n'envoient plus rien à GA4.
+const DOMAINES_SUIVIS = ["kamistreet.fr", "www.kamistreet.fr"];
+const domaineSuivi = () => DOMAINES_SUIVIS.includes(window.location.hostname);
+
 export function loadAnalytics() {
   if (typeof window === "undefined" || !hasConsent() || document.getElementById("ga4-tag")) return;
+  if (!domaineSuivi()) return;
   const path = window.location.pathname;
   if (path.startsWith("/admin")) return;
   window.dataLayer = window.dataLayer || [];
   window.gtag = function gtag() { window.dataLayer.push(arguments); };
   window.gtag("js", new Date());
-  window.gtag("config", GA_ID);
+  // Pages vues envoyées par trackPageView (titre de la page affichée), pas
+  // automatiquement : sinon GA4 prenait le titre de la page précédente.
+  window.gtag("config", GA_ID, { send_page_view: false });
   const s = document.createElement("script");
   s.id = "ga4-tag";
   s.async = true;
   s.src = `https://www.googletagmanager.com/gtag/js?id=${GA_ID}`;
   document.head.appendChild(s);
+  trackPageView();
+}
+
+// Page vue d'un site React (18/12/2026) : au changement de page, le titre
+// (react-helmet) n'est posé qu'après l'affichage, parfois après le
+// chargement du produit ou de l'article. On attend donc le titre de la
+// nouvelle page (2,5 s au plus) avant d'envoyer le page_view, avec son
+// adresse et son titre exacts.
+const TITRE_GENERIQUE = "Fatbikes Électriques à Épinay-sur-Seine | Kami Street";
+let pageEnCours = null;
+export function trackPageView(titreAvant) {
+  if (typeof window === "undefined" || typeof window.gtag !== "function" || !hasConsent() || !domaineSuivi()) return;
+  if (window.location.pathname.startsWith("/admin")) return;
+  const page = window.location.pathname + window.location.search;
+  pageEnCours = page;
+  const debut = Date.now();
+  const essai = () => {
+    if (pageEnCours !== page) return; // on a déjà changé de page
+    const titre = document.title;
+    const pret = titre && titre !== titreAvant && (titre !== TITRE_GENERIQUE || window.location.pathname === "/");
+    if (!pret && Date.now() - debut < 2500) { setTimeout(essai, 100); return; }
+    gaEvent("page_view", { page_title: titre, page_location: window.location.href, page_path: page });
+  };
+  setTimeout(essai, 50);
 }
 
 export function gaEvent(name, params = {}) {
