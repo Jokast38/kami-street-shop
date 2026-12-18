@@ -403,6 +403,22 @@ class InvoiceItemIn(BaseModel):
     unit_price: float = 0.0
 
 
+class PosItemIn(BaseModel):
+    product_id: Optional[str] = None
+    ref: str = ""
+    name: str
+    quantity: int = 1
+    unit_price: float = 0.0
+
+
+class PosSaleIn(BaseModel):
+    items: List[PosItemIn]
+    customer_name: str = "Client comptoir"
+    customer_email: Optional[EmailStr] = None
+    payment_method: str = "Espèces"
+    send_invoice_email: bool = False
+
+
 class InvoiceIn(BaseModel):
     order_id: Optional[str] = None
     order_no: Optional[str] = None
@@ -1591,17 +1607,27 @@ async def invoice_pdf(iid: str, user=Depends(current_staff)):
     )
 
 
-@api.post("/admin/invoices/{iid}/send")
-async def send_invoice_email(iid: str, user=Depends(current_staff)):
-    invoice = await db.invoices.find_one({"id": iid}, {"_id": 0})
-    if not invoice:
-        raise HTTPException(404, "Facture introuvable")
+async def _send_invoice_by_email(invoice: dict):
     if not invoice.get("customer_email"):
         raise HTTPException(400, "Cette facture n'a pas d'email client")
     pdf_bytes = generate_invoice_pdf(invoice)
+    items = invoice.get("items") or []
+    items_html = "".join(
+        f"<tr><td style='padding:8px;border-bottom:1px solid #eee'>{html.escape(i.get('name', ''))} × {i.get('quantity', 1)}</td>"
+        f"<td style='padding:8px;border-bottom:1px solid #eee;text-align:right'>{float(i.get('unit_price', 0)) * int(i.get('quantity', 1)):.2f} €</td></tr>"
+        for i in items
+    )
+    total_ttc = sum(float(i.get("unit_price", 0)) * int(i.get("quantity", 1)) for i in items)
     body = f"""
       <p>Bonjour {html.escape(invoice.get('customer_name', ''))},</p>
       <p>Veuillez trouver ci-joint votre facture <b>{invoice['invoice_no']}</b>{f" pour la commande {invoice.get('order_no')}" if invoice.get('order_no') else ''}.</p>
+      <table style="width:100%;border-collapse:collapse;background:#F4F4F5;margin:16px 0">
+        {items_html}
+        <tr><td style="padding:8px;font-weight:bold">TOTAL TTC</td>
+        <td style="padding:8px;text-align:right;background:#0E0E10;color:#DAFF33;font-weight:bold">{total_ttc:.2f} €</td></tr>
+      </table>
+      <p><strong>Mode de règlement :</strong> {html.escape(invoice.get('payment_method') or '—')}</p>
+      <p><strong>Vendeur :</strong> {html.escape(invoice.get('seller_name') or 'Vente en ligne')}</p>
     """
     html_body = email_template("Votre facture", body)
     status_code, detail = await send_email(
@@ -1614,7 +1640,67 @@ async def send_invoice_email(iid: str, user=Depends(current_staff)):
     )
     if status_code >= 400:
         raise HTTPException(502, f"Échec de l'envoi de l'email: {detail[:200]}")
+
+
+@api.post("/admin/invoices/{iid}/send")
+async def send_invoice_email(iid: str, user=Depends(current_staff)):
+    invoice = await db.invoices.find_one({"id": iid}, {"_id": 0})
+    if not invoice:
+        raise HTTPException(404, "Facture introuvable")
+    await _send_invoice_by_email(invoice)
     return {"ok": True}
+
+
+@api.post("/admin/pos/sale")
+async def create_pos_sale(body: PosSaleIn, user=Depends(current_staff)):
+    """Vente en boutique (comptoir) : encaisse une commande en direct (hors e-commerce),
+    décrémente le stock, génère la facture et peut l'envoyer immédiatement par email."""
+    if not body.items:
+        raise HTTPException(400, "Aucun article dans la vente")
+    items = [
+        {"name": i.name, "ref": i.ref, "quantity": i.quantity, "price": i.unit_price, "product_id": i.product_id}
+        for i in body.items
+    ]
+    total = round(sum(i["price"] * i["quantity"] for i in items), 2)
+    order_no = f"KS-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+    order = {
+        "id": str(uuid.uuid4()),
+        "order_no": order_no,
+        "items": [{k: v for k, v in i.items() if k != "product_id"} for i in items],
+        "customer_email": body.customer_email or "",
+        "customer_name": body.customer_name or "Client comptoir",
+        "shipping_address": {},
+        "subtotal": total,
+        "discount": 0,
+        "promo_code": None,
+        "total": total,
+        "status": "paid",
+        "payment_status": "paid",
+        "provider": "in_store",
+        "payment_provider": "in_store",
+        "payment_option": body.payment_method,
+        "created_at": now_iso(),
+        "updated_at": now_iso(),
+    }
+    await db.orders.insert_one(dict(order))
+
+    for i in items:
+        if i.get("product_id"):
+            await db.products.update_one({"id": i["product_id"]}, {"$inc": {"stock": -i["quantity"]}})
+            await db.products.update_one({"id": i["product_id"], "stock": {"$lt": 0}}, {"$set": {"stock": 0}})
+
+    invoice = await ensure_invoice_for_order(order)
+    await db.invoices.update_one(
+        {"id": invoice["id"]},
+        {"$set": {"payment_method": body.payment_method, "seller_name": "Vente en boutique"}},
+    )
+    invoice["payment_method"] = body.payment_method
+    invoice["seller_name"] = "Vente en boutique"
+
+    if body.send_invoice_email:
+        await _send_invoice_by_email(invoice)
+
+    return {"order": clean(order), "invoice": clean(invoice)}
 
 
 # ----------------------------- Mailbox (Hostinger IMAP, admin webmail) -----------------------------

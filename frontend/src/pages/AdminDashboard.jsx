@@ -99,6 +99,7 @@ export default function AdminDashboard() {
           <TabsList className="rounded-none w-full overflow-x-auto justify-start flex-nowrap">
             <TabsTrigger value="products" data-testid="tab-products" className="shrink-0">Produits</TabsTrigger>
             <TabsTrigger value="orders" data-testid="tab-orders" className="shrink-0">Commandes</TabsTrigger>
+            <TabsTrigger value="pos" data-testid="tab-pos" className="shrink-0">Vente en boutique</TabsTrigger>
             <TabsTrigger value="blog" data-testid="tab-blog" className="shrink-0">Blog</TabsTrigger>
             <TabsTrigger value="banners" data-testid="tab-banners" className="shrink-0">Bannières</TabsTrigger>
             {isAdmin && <TabsTrigger value="payments" data-testid="tab-payments" className="shrink-0">Paiement</TabsTrigger>}
@@ -116,6 +117,9 @@ export default function AdminDashboard() {
           </TabsContent>
           <TabsContent value="orders" className="mt-6">
             <OrdersPanel items={orders} authAxios={authAxios} reload={loadAll} />
+          </TabsContent>
+          <TabsContent value="pos" className="mt-6">
+            <PosPanel products={products} authAxios={authAxios} reload={loadAll} />
           </TabsContent>
           <TabsContent value="blog" className="mt-6">
             <BlogPanel items={blog} products={products} authAxios={authAxios} reload={loadAll} />
@@ -549,6 +553,151 @@ function ProductsPanel({ items, authAxios, reload }) {
           </div>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+function PosPanel({ products, authAxios, reload }) {
+  const [cart, setCart] = useState([]);
+  const [selectedProductId, setSelectedProductId] = useState("");
+  const [qty, setQty] = useState(1);
+  const [customerName, setCustomerName] = useState("Client comptoir");
+  const [customerEmail, setCustomerEmail] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("Espèces");
+  const [sendEmail, setSendEmail] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [lastSale, setLastSale] = useState(null);
+
+  const total = cart.reduce((sum, i) => sum + i.quantity * i.unit_price, 0);
+
+  const addProductToCart = () => {
+    const p = products.find(p => p.id === selectedProductId);
+    if (!p || !qty || Number(qty) <= 0) return;
+    const unitPrice = p.sale_price || p.price || 0;
+    setCart([...cart, { product_id: p.id, ref: p.sku || "", name: p.name, quantity: Number(qty), unit_price: unitPrice }]);
+    setSelectedProductId(""); setQty(1);
+  };
+
+  const addFreeItem = () => {
+    setCart([...cart, { product_id: null, ref: "", name: "", quantity: 1, unit_price: 0 }]);
+  };
+
+  const updateLine = (idx, patch) => setCart(cart.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
+  const removeLine = (idx) => setCart(cart.filter((_, i) => i !== idx));
+
+  const resetSale = () => {
+    setCart([]); setCustomerName("Client comptoir"); setCustomerEmail("");
+    setPaymentMethod("Espèces"); setSendEmail(false); setLastSale(null);
+  };
+
+  const submitSale = async () => {
+    if (cart.length === 0) { toast.error("Ajoutez au moins un article"); return; }
+    setSubmitting(true);
+    try {
+      const body = {
+        items: cart.map(l => ({ product_id: l.product_id, ref: l.ref || "", name: l.name, quantity: Number(l.quantity) || 1, unit_price: Number(l.unit_price) || 0 })),
+        customer_name: customerName || "Client comptoir",
+        customer_email: customerEmail || null,
+        payment_method: paymentMethod,
+        send_invoice_email: sendEmail && !!customerEmail,
+      };
+      const { data } = await authAxios.post("/admin/pos/sale", body);
+      setLastSale(data);
+      toast.success(`Vente encaissée — facture ${data.invoice.invoice_no}${body.send_invoice_email ? " envoyée par email" : ""}`);
+      reload();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Erreur lors de l'encaissement");
+    } finally { setSubmitting(false); }
+  };
+
+  const downloadLastInvoice = async () => {
+    if (!lastSale) return;
+    const res = await authAxios.get(`/admin/invoices/${lastSale.invoice.id}/pdf`, { responseType: "blob" });
+    const url = window.URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
+    window.open(url, "_blank");
+  };
+
+  return (
+    <div>
+      <h2 className="display text-xl font-bold mb-4">Vente en boutique (comptoir)</h2>
+
+      {lastSale ? (
+        <Card className="rounded-none border-border mb-6" data-testid="pos-last-sale">
+          <CardContent className="p-5 space-y-3">
+            <p className="font-bold">Vente encaissée — commande {lastSale.order.order_no}, facture {lastSale.invoice.invoice_no}</p>
+            <p className="text-sm text-muted-foreground">Total : {lastSale.order.total.toFixed(2)} € — {paymentMethod}</p>
+            <div className="flex gap-2 flex-wrap">
+              <Button variant="outline" className="rounded-none" onClick={downloadLastInvoice}><Download className="w-4 h-4 mr-2" />Télécharger la facture</Button>
+              <Button className="cta-primary rounded-none" onClick={resetSale} data-testid="pos-new-sale-btn">Nouvelle vente</Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-6">
+          <Card className="rounded-none border-border">
+            <CardContent className="p-5 space-y-4">
+              <Label>Ajouter un produit du catalogue</Label>
+              <div className="flex gap-2 flex-wrap items-end">
+                <div className="flex-1 min-w-[220px]">
+                  <Select value={selectedProductId} onValueChange={setSelectedProductId}>
+                    <SelectTrigger className="rounded-none" data-testid="pos-product-select"><SelectValue placeholder="Choisir un produit..." /></SelectTrigger>
+                    <SelectContent>
+                      {products.map(p => (
+                        <SelectItem key={p.id} value={p.id}>{p.name} — {(p.sale_price || p.price || 0).toFixed(2)} € (stock: {p.stock ?? 0})</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="w-24"><Input type="number" min="1" value={qty} onChange={e => setQty(e.target.value)} placeholder="Qté" /></div>
+                <Button variant="outline" className="rounded-none" onClick={addProductToCart} data-testid="pos-add-product-btn"><Plus className="w-4 h-4 mr-2" />Ajouter</Button>
+                <Button variant="ghost" className="rounded-none" onClick={addFreeItem}>Article libre</Button>
+              </div>
+
+              {cart.length > 0 && (
+                <div className="space-y-2 pt-2">
+                  {cart.map((l, idx) => (
+                    <div key={idx} className="grid grid-cols-[1fr_70px_90px_auto] gap-2 items-center" data-testid={`pos-cart-line-${idx}`}>
+                      <Input placeholder="Désignation" value={l.name} onChange={e => updateLine(idx, { name: e.target.value })} />
+                      <Input type="number" min="1" value={l.quantity} onChange={e => updateLine(idx, { quantity: e.target.value })} />
+                      <Input type="number" step="0.01" value={l.unit_price} onChange={e => updateLine(idx, { unit_price: e.target.value })} />
+                      <Button size="icon" variant="ghost" onClick={() => removeLine(idx)}><Trash2 className="w-4 h-4" /></Button>
+                    </div>
+                  ))}
+                  <div className="text-right font-bold text-accent pt-2">Total : {total.toFixed(2)} €</div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-none border-border">
+            <CardContent className="p-5 space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div><Label>Nom du client</Label><Input value={customerName} onChange={e => setCustomerName(e.target.value)} /></div>
+                <div><Label>Email (optionnel)</Label><Input type="email" value={customerEmail} onChange={e => setCustomerEmail(e.target.value)} placeholder="client@exemple.fr" /></div>
+              </div>
+              <div>
+                <Label>Mode de paiement</Label>
+                <Select value={paymentMethod} onValueChange={setPaymentMethod}>
+                  <SelectTrigger className="rounded-none" data-testid="pos-payment-method"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Espèces">Espèces</SelectItem>
+                    <SelectItem value="Carte">Carte</SelectItem>
+                    <SelectItem value="Chèque">Chèque</SelectItem>
+                    <SelectItem value="Virement bancaire">Virement bancaire</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex items-center gap-2">
+                <Switch checked={sendEmail} onCheckedChange={setSendEmail} disabled={!customerEmail} />
+                <Label>Envoyer la facture par email au client</Label>
+              </div>
+              <Button onClick={submitSale} disabled={submitting || cart.length === 0} className="cta-primary rounded-none w-full" data-testid="pos-submit-sale">
+                {submitting ? "Encaissement..." : `Encaisser ${total.toFixed(2)} €`}
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }
