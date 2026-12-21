@@ -56,7 +56,7 @@ export default function AdminDashboard() {
     setSyncing(true);
     try {
       const { data } = await authAxios.post("/admin/sync/all");
-      toast.success(`Sync OK: ${data.woocommerce?.imported || 0} produits, ${data.wordpress?.imported || 0} articles`);
+      toast.success(`Sync OK: ${data.wordpress?.imported || 0} articles WordPress`);
       loadAll();
     } catch (e) {
       toast.error(e?.response?.data?.detail || "Erreur de sync");
@@ -78,7 +78,7 @@ export default function AdminDashboard() {
               </span>
             )}
             <Button onClick={syncAll} disabled={syncing} variant="outline" className="rounded-none" data-testid="sync-all-btn">
-              <RefreshCw className={`w-4 h-4 sm:mr-2 ${syncing ? "animate-spin" : ""}`} /> <span className="hidden sm:inline">Synchroniser Woo + WP</span><span className="sm:hidden">Sync</span>
+              <RefreshCw className={`w-4 h-4 sm:mr-2 ${syncing ? "animate-spin" : ""}`} /> <span className="hidden sm:inline">Synchroniser WordPress</span><span className="sm:hidden">Sync</span>
             </Button>
             <Button onClick={toggle} variant="ghost" size="icon">{theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}</Button>
             <Button onClick={doLogout} variant="ghost" size="icon" data-testid="admin-logout-btn"><LogOut className="w-4 h-4" /></Button>

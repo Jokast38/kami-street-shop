@@ -81,6 +81,9 @@ WP_APP_PWD = os.environ["WORDPRESS_APP_PASSWORD_K"]
 WP_BASE = f"https://{WP_SITE}" if not WP_SITE.startswith("http") else WP_SITE
 
 WC_SYNC_INTERVAL_MINUTES = int(os.environ.get("WC_SYNC_INTERVAL_MINUTES", "30"))
+# WooCommerce is no longer the source of truth for products/stock/prices (managed from this
+# dashboard now) — sync is off by default. Set WOO_SYNC_ENABLED=true to turn it back on.
+WOO_SYNC_ENABLED = os.environ.get("WOO_SYNC_ENABLED", "false").strip().lower() == "true"
 
 OLLAMA_API_KEY = os.environ.get("OLLAMA_API_KEY", "")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "gemma3:27b")
@@ -593,13 +596,16 @@ def order_email_html(order: dict, admin: bool = False) -> str:
 
 
 async def _auto_sync_loop():
-    """Periodically re-syncs WooCommerce products/categories and WordPress posts,
-    so admins don't need to click "Synchroniser" manually for routine updates."""
+    """Periodically re-syncs WordPress posts and the staff inbox. WooCommerce product/order
+    sync is intentionally excluded here — it's no longer used (see WOO_SYNC_ENABLED)."""
     while True:
         await asyncio.sleep(WC_SYNC_INTERVAL_MINUTES * 60)
         try:
-            woo = await sync_woo(None)
-            orders = await sync_woo_orders(None)
+            woo = {"imported": 0}
+            orders = {"imported": 0}
+            if WOO_SYNC_ENABLED:
+                woo = await sync_woo(None)
+                orders = await sync_woo_orders(None)
             wp = await sync_wp(None)
             try:
                 await sync_inbox_emails()
@@ -3179,6 +3185,8 @@ async def upload_product_image(file: UploadFile = File(...), user=Depends(curren
 @api.post("/admin/sync/woocommerce")
 async def sync_woo(user=Depends(current_staff)):
     """Idempotent: uses woo_id as unique key, upserts."""
+    if not WOO_SYNC_ENABLED:
+        raise HTTPException(400, "La synchronisation WooCommerce est désactivée")
     imported = 0
     page = 1
     try:
@@ -3306,6 +3314,8 @@ WC_ORDER_STATUS_MAP = {
 async def sync_woo_orders(user=Depends(current_staff)):
     """Imports existing WooCommerce orders (placed on the old site) so they show up
     alongside orders placed through this storefront. Idempotent: keyed by woo_order_id."""
+    if not WOO_SYNC_ENABLED:
+        raise HTTPException(400, "La synchronisation WooCommerce est désactivée")
     imported = 0
     page = 1
     try:
@@ -3432,8 +3442,12 @@ async def sync_media(user=Depends(current_staff)):
 
 @api.post("/admin/sync/all")
 async def sync_all(user=Depends(current_staff)):
-    woo = await sync_woo(user)
-    orders = await sync_woo_orders(user)
+    if WOO_SYNC_ENABLED:
+        woo = await sync_woo(user)
+        orders = await sync_woo_orders(user)
+    else:
+        woo = {"imported": 0, "status": "disabled"}
+        orders = {"imported": 0, "status": "disabled"}
     wp = await sync_wp(user)
     media = await sync_media(user)
     await db.settings.update_one(
