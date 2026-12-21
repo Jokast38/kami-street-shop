@@ -3230,12 +3230,14 @@ async def sync_woo(user=Depends(current_staff)):
             if not items:
                 break
             for p in items:
-                existing_product = await db.products.find_one({"woo_id": p["id"]}, {"_id": 0, "price": 1, "featured": 1, "stock": 1, "preorder": 1})
+                existing_product = await db.products.find_one({"woo_id": p["id"]}, {"_id": 0, "price": 1, "sale_price": 1, "featured": 1, "stock": 1, "preorder": 1})
                 regular_price = _woo_money(p.get("regular_price"))
                 current_price = _woo_money(p.get("price"))
                 if regular_price is None:
                     regular_price = _woo_money((existing_product or {}).get("price")) or current_price or 0.0
-                sale_price = _woo_money(p.get("sale_price"))
+                # sale_price is managed manually from the KamiStreet dashboard (promos) once a product
+                # exists locally: never let WooCommerce's own sale_price overwrite it on sync.
+                sale_price = (existing_product or {}).get("sale_price") if existing_product is not None else _woo_money(p.get("sale_price"))
                 variations = []
                 if p.get("type") == "variable" and p.get("variations"):
                     try:
