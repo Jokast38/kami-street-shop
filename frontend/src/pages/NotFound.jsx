@@ -16,7 +16,8 @@ export default function NotFound({ titre = "Page introuvable" }) {
     api.get("/categories")
       .then((r) => {
         const liste = (r.data || [])
-          .filter((c) => c.slug && c.name && !c.parent_slug && (c.count ?? 1) > 0)
+          // « accueil » : ancienne catégorie WooCommerce, redirigée vers /shop (seo-redirects.json).
+          .filter((c) => c.slug && c.name && c.slug !== "accueil" && !c.parent_slug && (c.count ?? 1) > 0)
           .sort((a, b) => (b.count || 0) - (a.count || 0))
           .slice(0, 8);
         setCategories(liste);

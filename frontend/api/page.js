@@ -8,7 +8,8 @@
  * - un produit / une catégorie / un article PAS pré-rendu (ajouté après le
  *   dernier déploiement, ou pré-rendu raté) : on demande à l'API s'il
  *   existe → 200 avec le site, sinon 404 ;
- * - toute autre adresse inconnue (type=404) : 404.
+ * - toute autre adresse inconnue (type=404) : 404 ;
+ * - une page de démo de l'ancien thème (type=410) : 410.
  * Le 404 sert index.html avec noindex ; React affiche la page 404 utile
  * (recherche, catégories), voir src/pages/NotFound.jsx.
  */
@@ -65,12 +66,14 @@ module.exports = async (req, res) => {
     return;
   }
   res.setHeader("Content-Type", "text/html; charset=utf-8");
-  const trouve = type !== "404" ? await existe(type, slug) : false;
+  const trouve = type !== "404" && type !== "410" ? await existe(type, slug) : false;
   if (trouve) {
     res.setHeader("Cache-Control", "public, max-age=0, s-maxage=300");
     res.status(200).send(avecTitre(html, trouve));
     return;
   }
   res.setHeader("Cache-Control", "public, max-age=0, s-maxage=300");
-  res.status(404).send(html.replace(/<\/head>/i, '<meta name="robots" content="noindex" />\n</head>'));
+  // 410 : pages de démo de l'ancien thème WordPress (seo-redirects.json « disparues »),
+  // supprimées pour de bon — Google les retire plus vite qu'avec un 404.
+  res.status(type === "410" ? 410 : 404).send(html.replace(/<\/head>/i, '<meta name="robots" content="noindex" />\n</head>'));
 };

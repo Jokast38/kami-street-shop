@@ -43,29 +43,73 @@ function readExistingVercelJson() {
   }
 }
 
+// Redirections fixes et pages disparues (410) : seo-redirects.json.
+const FIXES_JSON = path.join(__dirname, "..", "seo-redirects.json");
+// Toute adresse finissant par / → la même sans / (301 en un saut). Les pages du site
+// n'ont jamais de / final (canonical et sitemap) ; avant, /x/ répondait 200 avec la
+// coquille du site (2026-12-23).
+const SANS_SLASH = { source: "/:path+/", destination: "/:path+", statusCode: 301 };
+const REECRITURE_410 = "/api/page?type=410";
+
+function lireFixes() {
+  try {
+    const j = JSON.parse(fs.readFileSync(FIXES_JSON, "utf-8"));
+    return { redirects: j.redirects || [], disparues: j.disparues || [] };
+  } catch (err) {
+    console.warn(`[redirects] seo-redirects.json illisible (${err.message})`);
+    return { redirects: [], disparues: [] };
+  }
+}
+
+// Chaque source avec et sans / final, pour que /x/ aille directement à la cible
+// (sinon : /x/ → /x → cible, deux sauts).
+const deuxFormes = (source, destination) => [
+  { source, destination, statusCode: 301 },
+  { source: `${source}/`, destination, statusCode: 301 },
+];
+
+function composer(config, articles) {
+  const fixes = lireFixes();
+  const www = (config.redirects || []).filter((r) => r.has);
+  config.redirects = [
+    ...www,
+    ...fixes.redirects.flatMap((r) => deuxFormes(r.source, r.destination)),
+    ...articles.flatMap((r) => deuxFormes(r.source, r.destination)),
+    SANS_SLASH,
+  ];
+  const rewrites = (config.rewrites || []).filter((r) => r.destination !== REECRITURE_410);
+  const fin = rewrites.findIndex((r) => r.source === "/:path*");
+  const gone = fixes.disparues.map((source) => ({ source, destination: REECRITURE_410 }));
+  rewrites.splice(fin < 0 ? rewrites.length : fin, 0, ...gone);
+  config.rewrites = rewrites;
+  return { nFixes: fixes.redirects.length, nGone: gone.length };
+}
+
+// Backend injoignable : on reprend les 301 d'articles déjà présentes dans vercel.json.
+function articlesExistants(config) {
+  const fixes = new Set(lireFixes().redirects.map((r) => r.source));
+  return (config.redirects || []).filter(
+    (r) => !r.has && r.source !== SANS_SLASH.source && !r.source.endsWith("/") && !fixes.has(r.source),
+  );
+}
+
 async function main() {
   const config = readExistingVercelJson();
+  let articles = null;
   if (!BACKEND_URL) {
-    console.warn("[redirects] REACT_APP_BACKEND_URL non defini, vercel.json laisse tel quel.");
-    fs.writeFileSync(VERCEL_JSON, JSON.stringify(config, null, 2) + "\n", "utf-8");
-    return;
+    console.warn("[redirects] REACT_APP_BACKEND_URL non defini, 301 des articles reprises de vercel.json.");
+  } else {
+    try {
+      const json = await fetchText(`${BACKEND_URL.replace(/\/api\/?$/, "")}/blog-redirects.json`);
+      articles = JSON.parse(json);
+    } catch (err) {
+      console.warn(`[redirects] Echec recuperation backend (${err.message}), 301 des articles reprises de vercel.json.`);
+    }
   }
-  try {
-    const json = await fetchText(`${BACKEND_URL.replace(/\/api\/?$/, "")}/blog-redirects.json`);
-    const redirects = JSON.parse(json);
-    // Les redirections fixes de vercel.json (www -> sans www, avec "has")
-    // sont gardées en tête ; seules celles des articles sont régénérées.
-    const fixes = (config.redirects || []).filter((r) => r.has);
-    config.redirects = [
-      ...fixes,
-      ...redirects.map((r) => ({ source: r.source, destination: r.destination, permanent: true })),
-    ];
-    fs.writeFileSync(VERCEL_JSON, JSON.stringify(config, null, 2) + "\n", "utf-8");
-    console.log(`[redirects] ${redirects.length} redirection(s) 301 ecrite(s) dans vercel.json`);
-  } catch (err) {
-    console.warn(`[redirects] Echec recuperation backend (${err.message}), vercel.json laisse tel quel.`);
-    fs.writeFileSync(VERCEL_JSON, JSON.stringify(config, null, 2) + "\n", "utf-8");
-  }
+  if (!articles) articles = articlesExistants(config);
+  const { nFixes, nGone } = composer(config, articles);
+  fs.writeFileSync(VERCEL_JSON, JSON.stringify(config, null, 2) + "\n", "utf-8");
+  console.log(`[redirects] ${articles.length} article(s), ${nFixes} fixe(s), ${nGone} page(s) 410 ecrites dans vercel.json`);
 }
 
 main();

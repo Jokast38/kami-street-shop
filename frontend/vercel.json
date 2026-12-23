@@ -12,6 +12,17 @@
       "statusCode": 301
     },
     {
+      "source": "/:path+/",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.kamistreet.fr"
+        }
+      ],
+      "destination": "https://kamistreet.fr/:path+",
+      "statusCode": 301
+    },
+    {
       "source": "/:path*",
       "has": [
         {
@@ -20,6 +31,131 @@
         }
       ],
       "destination": "https://kamistreet.fr/:path*",
+      "statusCode": 301
+    },
+    {
+      "source": "/product-category/accueil",
+      "destination": "/shop",
+      "statusCode": 301
+    },
+    {
+      "source": "/product-category/accueil/",
+      "destination": "/shop",
+      "statusCode": 301
+    },
+    {
+      "source": "/blog/trottinette-electrique-pas-cher-2",
+      "destination": "/blog/trottinette-electrique-pas-cher",
+      "statusCode": 301
+    },
+    {
+      "source": "/blog/trottinette-electrique-pas-cher-2/",
+      "destination": "/blog/trottinette-electrique-pas-cher",
+      "statusCode": 301
+    },
+    {
+      "source": "/product/jobobike-ace",
+      "destination": "/product/jobobike-ace-velo-electrique",
+      "statusCode": 301
+    },
+    {
+      "source": "/product/jobobike-ace/",
+      "destination": "/product/jobobike-ace-velo-electrique",
+      "statusCode": 301
+    },
+    {
+      "source": "/product/jobobike-robin",
+      "destination": "/product/jobobike-robin-velo-electrique",
+      "statusCode": 301
+    },
+    {
+      "source": "/product/jobobike-robin/",
+      "destination": "/product/jobobike-robin-velo-electrique",
+      "statusCode": 301
+    },
+    {
+      "source": "/emoko-c93",
+      "destination": "/product/emoko-c93",
+      "statusCode": 301
+    },
+    {
+      "source": "/emoko-c93/",
+      "destination": "/product/emoko-c93",
+      "statusCode": 301
+    },
+    {
+      "source": "/blog-kamistreet",
+      "destination": "/blog",
+      "statusCode": 301
+    },
+    {
+      "source": "/blog-kamistreet/",
+      "destination": "/blog",
+      "statusCode": 301
+    },
+    {
+      "source": "/elm-contact-us",
+      "destination": "/contact",
+      "statusCode": 301
+    },
+    {
+      "source": "/elm-contact-us/",
+      "destination": "/contact",
+      "statusCode": 301
+    },
+    {
+      "source": "/contact-kamistreet",
+      "destination": "/contact",
+      "statusCode": 301
+    },
+    {
+      "source": "/contact-kamistreet/",
+      "destination": "/contact",
+      "statusCode": 301
+    },
+    {
+      "source": "/marque/:slug",
+      "destination": "/shop?marque=:slug",
+      "statusCode": 301
+    },
+    {
+      "source": "/marque/:slug/",
+      "destination": "/shop?marque=:slug",
+      "statusCode": 301
+    },
+    {
+      "source": "/2018/02/13/entretenir-batterie-velo-electrique",
+      "destination": "/blog/entretenir-batterie-velo-electrique",
+      "statusCode": 301
+    },
+    {
+      "source": "/2018/02/13/entretenir-batterie-velo-electrique/",
+      "destination": "/blog/entretenir-batterie-velo-electrique",
+      "statusCode": 301
+    },
+    {
+      "source": "/2026/06/23/quel-autonomie-pour-un-fatbike-electrique",
+      "destination": "/blog/quelle-autonomie-pour-un-velo-electrique",
+      "statusCode": 301
+    },
+    {
+      "source": "/2026/06/23/quel-autonomie-pour-un-fatbike-electrique/",
+      "destination": "/blog/quelle-autonomie-pour-un-velo-electrique",
+      "statusCode": 301
+    },
+    {
+      "source": "/2026/:mois/:jour/:slug",
+      "destination": "/blog/:slug",
+      "statusCode": 301
+    },
+    {
+      "source": "/2026/:mois/:jour/:slug/",
+      "destination": "/blog/:slug",
+      "statusCode": 301
+    },
+    {
+      "source": "/:path+/",
+      "destination": "/:path+",
       "statusCode": 301
     }
   ],
@@ -75,6 +211,38 @@
     {
       "source": "/admin/:path*",
       "destination": "/index.html"
+    },
+    {
+      "source": "/portfolio",
+      "destination": "/api/page?type=410"
+    },
+    {
+      "source": "/portfolio/:p*",
+      "destination": "/api/page?type=410"
+    },
+    {
+      "source": "/portfolio-category/:p*",
+      "destination": "/api/page?type=410"
+    },
+    {
+      "source": "/elementor-hf/:p*",
+      "destination": "/api/page?type=410"
+    },
+    {
+      "source": "/category/:p*",
+      "destination": "/api/page?type=410"
+    },
+    {
+      "source": "/elm-faq",
+      "destination": "/api/page?type=410"
+    },
+    {
+      "source": "/liste-de-souhaits",
+      "destination": "/api/page?type=410"
+    },
+    {
+      "source": "/2018/02/13/there-is-someone-standing-behind-you",
+      "destination": "/api/page?type=410"
     },
     {
       "source": "/:path*",

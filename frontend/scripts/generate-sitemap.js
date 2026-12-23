@@ -49,6 +49,27 @@ function fetchText(url, redirectsLeft = 3) {
   });
 }
 
+// Adresses redirigées en 301 (seo-redirects.json) : jamais dans le sitemap, Google
+// n'y veut que des pages finales en 200 (2026-12-23).
+function sansRedirigees(xml) {
+  let sources;
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "seo-redirects.json"), "utf-8"));
+    sources = new Set((j.redirects || []).map((r) => r.source).filter((s) => !s.includes(":")));
+  } catch {
+    return xml;
+  }
+  let retirees = 0;
+  const propre = xml.replace(/[ \t]*<url>\s*<loc>([^<]+)<\/loc>[\s\S]*?<\/url>\r?\n?/g, (bloc, loc) => {
+    const chemin = loc.replace(/^https?:\/\/[^/]+/, "").replace(/\/+$/, "") || "/";
+    if (!sources.has(chemin)) return bloc;
+    retirees += 1;
+    return "";
+  });
+  if (retirees) console.log(`[sitemap] ${retirees} adresse(s) redirigee(s) retiree(s)`);
+  return propre;
+}
+
 async function main() {
   if (!BACKEND_URL) {
     console.warn("[sitemap] REACT_APP_BACKEND_URL non defini, sitemap minimal ecrit.");
@@ -57,7 +78,7 @@ async function main() {
   }
   try {
     const xml = await fetchText(`${BACKEND_URL.replace(/\/api\/?$/, "")}/sitemap.xml`);
-    fs.writeFileSync(OUT_FILE, xml, "utf-8");
+    fs.writeFileSync(OUT_FILE, sansRedirigees(xml), "utf-8");
     console.log(`[sitemap] Recupere depuis le backend et ecrit dans ${OUT_FILE}`);
   } catch (err) {
     console.warn(`[sitemap] Echec recuperation backend (${err.message}), sitemap minimal ecrit.`);

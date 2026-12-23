@@ -14,8 +14,9 @@ export default function Shop() {
   const [categories, setCategories] = useState([]);
   const [brands, setBrands] = useState([]);
   const [category, setCategory] = useState(null);
-  const [brand, setBrand] = useState(null);
   const [searchParams] = useSearchParams();
+  // ?marque= : anciennes pages /marque/<slug> redirigées ici (seo-redirects.json).
+  const [brand, setBrand] = useState(searchParams.get("marque") || null);
   // ?q= : recherche lancée depuis la page 404.
   const [search, setSearch] = useState(searchParams.get("q") || "");
   const [priceRange, setPriceRange] = useState([0, 5000]);

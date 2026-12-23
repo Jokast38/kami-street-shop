@@ -1,0 +1,28 @@
+{
+  "_lisez_moi": "Redirections 301 fixes (demandes SEO d'Ayoub, 2026-12-23). Recopiées dans vercel.json à chaque build par scripts/generate-redirects.js (qui régénère aussi les 301 des articles renommés) et retirées du sitemap par scripts/generate-sitemap.js. Chaque source est valable avec et sans / final. Ne pas modifier vercel.json « redirects » à la main : ce serait écrasé au prochain build.",
+  "redirects": [
+    { "source": "/product-category/accueil", "destination": "/shop" },
+    { "source": "/blog/trottinette-electrique-pas-cher-2", "destination": "/blog/trottinette-electrique-pas-cher" },
+    { "source": "/product/jobobike-ace", "destination": "/product/jobobike-ace-velo-electrique" },
+    { "source": "/product/jobobike-robin", "destination": "/product/jobobike-robin-velo-electrique" },
+    { "source": "/emoko-c93", "destination": "/product/emoko-c93" },
+    { "source": "/blog-kamistreet", "destination": "/blog" },
+    { "source": "/elm-contact-us", "destination": "/contact" },
+    { "source": "/contact-kamistreet", "destination": "/contact" },
+    { "source": "/marque/:slug", "destination": "/shop?marque=:slug" },
+    { "source": "/2018/02/13/entretenir-batterie-velo-electrique", "destination": "/blog/entretenir-batterie-velo-electrique" },
+    { "source": "/2026/06/23/quel-autonomie-pour-un-fatbike-electrique", "destination": "/blog/quelle-autonomie-pour-un-velo-electrique" },
+    { "source": "/2026/:mois/:jour/:slug", "destination": "/blog/:slug" }
+  ],
+  "_lisez_moi_410": "Pages de démo de l'ancien thème WordPress : réponse 410 (supprimée définitivement) pour qu'elles sortent vite de l'index.",
+  "disparues": [
+    "/portfolio",
+    "/portfolio/:p*",
+    "/portfolio-category/:p*",
+    "/elementor-hf/:p*",
+    "/category/:p*",
+    "/elm-faq",
+    "/liste-de-souhaits",
+    "/2018/02/13/there-is-someone-standing-behind-you"
+  ]
+}
