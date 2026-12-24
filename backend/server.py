@@ -2474,6 +2474,8 @@ async def calculate_checkout(body: CheckoutIn):
         prod = await db.products.find_one({"id": it.product_id, "active": True}, {"_id": 0})
         if not prod:
             raise HTTPException(400, f"Produit introuvable: {it.product_id}")
+        if prod.get("variations") and not it.variation_id:
+            raise HTTPException(400, f"Veuillez choisir une variante (couleur/taille) pour « {prod['name']} »")
         unit_price = prod.get("sale_price") or prod["price"]
         if it.variation_id:
             variation = next((v for v in prod.get("variations", []) if v["id"] == it.variation_id), None)

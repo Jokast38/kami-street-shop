@@ -37,6 +37,7 @@ export default function ProductDetail() {
   const shortDesc = p.short_description || (p.description || "").slice(0, 150);
   const metaDescription = `${p.name} au meilleur prix chez Kami Street : ${currentPrice.toFixed(2)} €. ${shortDesc}`.slice(0, 160);
   const outOfStock = !p.preorder && (p.stock ?? 0) <= 0;
+  const needsVariant = p.variations?.length > 0 && !selVar;
 
   const productJsonLd = {
     "@context": "https://schema.org",
@@ -156,13 +157,18 @@ export default function ProductDetail() {
           <Button
             className="cta-primary rounded-none flex-1 min-w-0 h-12 disabled:opacity-50 disabled:cursor-not-allowed"
             onClick={handleAdd}
-            disabled={outOfStock}
+            disabled={outOfStock || needsVariant}
             data-testid="add-to-cart-btn"
           >
             <ShoppingBag className="w-4 h-4 mr-2 shrink-0" />
-            <span className="truncate">{outOfStock ? "Rupture de stock" : p.preorder ? "Précommander" : "Ajouter au panier"}</span>
+            <span className="truncate">{outOfStock ? "Rupture de stock" : needsVariant ? "Choisissez une variante" : p.preorder ? "Précommander" : "Ajouter au panier"}</span>
           </Button>
         </div>
+        {needsVariant && (
+          <p className="text-xs text-red-600 dark:text-red-400 -mt-4 mb-6" data-testid="variant-required-hint">
+            Merci de choisir une variante (couleur/taille) ci-dessus avant d'ajouter au panier.
+          </p>
+        )}
 
         {p.description && (
           <div className="mt-8 pt-8 border-t border-border">

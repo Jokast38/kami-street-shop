@@ -116,7 +116,7 @@ export default function AdminDashboard() {
             <ProductsPanel items={products} authAxios={authAxios} reload={loadAll} />
           </TabsContent>
           <TabsContent value="orders" className="mt-6">
-            <OrdersPanel items={orders} authAxios={authAxios} reload={loadAll} />
+            <OrdersPanel items={orders} products={products} authAxios={authAxios} reload={loadAll} />
           </TabsContent>
           <TabsContent value="pos" className="mt-6">
             <PosPanel products={products} authAxios={authAxios} reload={loadAll} />
@@ -720,10 +720,18 @@ function PromosPanel({ items, authAxios, reload }) {
   </div>;
 }
 
-function OrdersPanel({ items, authAxios, reload }) {
+function OrdersPanel({ items, products, authAxios, reload }) {
+  const [detail, setDetail] = useState(null);
   const setStatus = async (id, status) => {
     await authAxios.put(`/admin/orders/${id}/status`, { status });
     toast.success("Statut mis à jour"); reload();
+  };
+  const PROVIDER_LABELS = { stripe: "Carte (Stripe)", mollie: "Carte (Mollie)", alma: "Alma (plusieurs fois)", qonto: "Virement (Qonto)", in_store: "Vente en boutique", woocommerce: "WooCommerce" };
+  const variantLabel = (it) => {
+    if (!it.variation_id) return null;
+    const prod = (products || []).find(p => p.id === it.product_id);
+    const v = prod?.variations?.find(v => v.id === it.variation_id);
+    return v?.name || it.variation_id;
   };
   return (
     <div>
@@ -745,9 +753,10 @@ function OrdersPanel({ items, authAxios, reload }) {
                 <td className="p-3 font-bold">{o.total?.toFixed(2)} €</td>
                 <td className="p-3"><span className={`px-2 py-1 text-xs uppercase ${o.status === "paid" ? "bg-accent text-black" : "bg-secondary"}`}>{o.status}</span></td>
                 <td className="p-3 text-xs">{new Date(o.created_at).toLocaleString("fr-FR")}</td>
-                <td className="p-3">
+                <td className="p-3 whitespace-nowrap">
+                  <Button size="icon" variant="ghost" onClick={() => setDetail(o)} data-testid={`order-detail-btn-${o.id}`} title="Voir le détail"><FileText className="w-4 h-4" /></Button>
                   <Select value={o.status} onValueChange={v => setStatus(o.id, v)}>
-                    <SelectTrigger className="w-32 h-8 rounded-none text-xs"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="w-32 h-8 rounded-none text-xs inline-flex"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="pending">En attente</SelectItem>
                       <SelectItem value="paid">Payée</SelectItem>
@@ -761,6 +770,65 @@ function OrdersPanel({ items, authAxios, reload }) {
           </tbody>
         </table>
       </div>
+
+      <Dialog open={!!detail} onOpenChange={(v) => !v && setDetail(null)}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          {detail && (
+            <>
+              <DialogHeader><DialogTitle>Commande {detail.order_no}</DialogTitle></DialogHeader>
+              <div className="space-y-4 text-sm">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <div className="text-xs uppercase tracking-widest text-muted-foreground mb-1">Client</div>
+                    <div className="font-bold">{detail.customer_name}</div>
+                    <div className="text-muted-foreground">{detail.customer_email}</div>
+                  </div>
+                  <div>
+                    <div className="text-xs uppercase tracking-widest text-muted-foreground mb-1">Paiement</div>
+                    <div>{PROVIDER_LABELS[detail.provider || detail.payment_provider] || detail.provider || detail.payment_provider || "—"}</div>
+                    <div className="text-muted-foreground">{detail.status}</div>
+                  </div>
+                </div>
+
+                {detail.shipping_address && Object.values(detail.shipping_address).some(Boolean) && (
+                  <div>
+                    <div className="text-xs uppercase tracking-widest text-muted-foreground mb-1">Adresse de livraison</div>
+                    <div>{detail.shipping_address.line1}</div>
+                    <div>{detail.shipping_address.postal_code} {detail.shipping_address.city}</div>
+                    <div>{detail.shipping_address.country}</div>
+                  </div>
+                )}
+
+                <div>
+                  <div className="text-xs uppercase tracking-widest text-muted-foreground mb-2">Articles</div>
+                  <div className="border border-border divide-y divide-border">
+                    {(detail.items || []).map((it, idx) => (
+                      <div key={idx} className="flex items-center gap-3 p-3" data-testid={`order-detail-item-${idx}`}>
+                        {it.image && <img src={it.image} alt="" className="w-12 h-12 object-cover border border-border shrink-0" />}
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium truncate">{it.name}</div>
+                          {it.variation_id && <div className="text-xs text-accent-foreground bg-accent/20 inline-block px-1.5 py-0.5 mt-1">Variante : {variantLabel(it)}</div>}
+                          {!it.variation_id && it.product_id && (
+                            <div className="text-xs text-muted-foreground mt-1">Réf. produit : {it.product_id}</div>
+                          )}
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div>× {it.quantity}</div>
+                          <div className="font-bold">{(it.price * it.quantity).toFixed(2)} €</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex justify-between font-bold text-base border-t border-border pt-3">
+                  <span>Total</span><span>{detail.total?.toFixed(2)} €</span>
+                </div>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
