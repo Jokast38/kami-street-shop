@@ -17,6 +17,7 @@ export default function ProductDetail() {
   const [selVarId, setSelVarId] = useState(null);
   const [selAttrs, setSelAttrs] = useState({});
   const [activeImg, setActiveImg] = useState(0);
+  const [viewingGallery, setViewingGallery] = useState(false);
   const { addItem } = useCart();
   const [introuvable, setIntrouvable] = useState(false);
 
@@ -60,6 +61,7 @@ export default function ProductDetail() {
       return next;
     });
     setQty(1);
+    setViewingGallery(false);
   };
 
   const currentPrice = selVar ? (selVar.sale_price || selVar.price) : (p.sale_price || p.price);
@@ -72,6 +74,7 @@ export default function ProductDetail() {
   const availableStock = selVar ? selVar.stock : p.stock;
   const needsVariant = variations.length > 0 && !selVar;
   const outOfStock = !p.preorder && (selVar ? (selVar.stock ?? 0) <= 0 : (variations.length > 0 ? false : (p.stock ?? 0) <= 0));
+  const mainImage = (!viewingGallery && selVar?.image) || images[activeImg];
 
   const productJsonLd = {
     "@context": "https://schema.org",
@@ -132,12 +135,12 @@ export default function ProductDetail() {
               Rupture de stock
             </span>
           )}
-          <img src={images[activeImg]} alt={p.name} className={`w-full h-full object-cover ${outOfStock ? "grayscale opacity-60" : ""}`} />
+          <img src={mainImage} alt={p.name} className={`w-full h-full object-cover ${outOfStock ? "grayscale opacity-60" : ""}`} data-testid="product-main-image" />
         </motion.div>
         {images.length > 1 && (
           <div className="flex flex-wrap gap-2 mt-3">
             {images.map((im, i) => (
-              <button key={i} onClick={() => setActiveImg(i)} className={`w-16 h-16 sm:w-20 sm:h-20 shrink-0 border ${activeImg === i ? "border-accent" : "border-border"}`}>
+              <button key={i} onClick={() => { setActiveImg(i); setViewingGallery(true); }} className={`w-16 h-16 sm:w-20 sm:h-20 shrink-0 border ${!selVar?.image && activeImg === i ? "border-accent" : "border-border"}`}>
                 <img src={im} alt={`${p.name} — vue ${i + 1}`} className="w-full h-full object-cover" />
               </button>
             ))}
@@ -195,7 +198,7 @@ export default function ProductDetail() {
                       <Badge
                         key={v.id}
                         data-testid={`variation-${v.id}`}
-                        onClick={() => available && setSelVarId(v.id)}
+                        onClick={() => { if (available) { setSelVarId(v.id); setViewingGallery(false); } }}
                         className={`rounded-none px-4 py-2 ${selVarId === v.id ? "bg-accent text-black" : "bg-secondary text-foreground"} ${available ? "cursor-pointer" : "cursor-not-allowed opacity-40 line-through"}`}
                       >
                         <span className={v.sale_price && v.sale_price < (v.regular_price || v.price) ? "text-red-600 dark:text-red-400" : ""}>{v.name} — {(v.sale_price || v.price).toFixed(2)} €</span>

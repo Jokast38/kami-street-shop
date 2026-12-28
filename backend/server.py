@@ -36,6 +36,7 @@ import pandas as pd
 from slugify import slugify
 from pymongo import ReturnDocument
 from invoicing import generate_invoice_pdf
+import colissimo
 from blog_links import corriger_liens
 
 ROOT_DIR = Path(__file__).parent
@@ -293,6 +294,7 @@ class ProductIn(BaseModel):
     bundle_quantity: int = 2
     bundle_price: Optional[float] = None
     gtin: Optional[str] = None
+    colissimo_eligible: bool = False
 
 
 class PromoCodeIn(BaseModel):
@@ -1450,6 +1452,58 @@ async def update_order_status(oid: str, body: Dict[str, str], user=Depends(curre
         if order:
             await ensure_invoice_for_order(order)
     return {"ok": True}
+
+
+@api.get("/admin/orders/{oid}/colissimo/eligibility")
+async def colissimo_order_eligibility(oid: str, user=Depends(current_staff)):
+    """Indique si tous les articles de la commande sont éligibles à l'expédition
+    Colissimo (petits colis / trottinettes électriques marqués colissimo_eligible)."""
+    order = await db.orders.find_one({"id": oid}, {"_id": 0})
+    if not order:
+        raise HTTPException(404, "Commande introuvable")
+    product_ids = [it.get("product_id") for it in order.get("items", []) if it.get("product_id")]
+    products = await db.products.find({"id": {"$in": product_ids}}, {"_id": 0, "id": 1, "name": 1, "colissimo_eligible": 1}).to_list(200)
+    by_id = {p["id"]: p for p in products}
+    ineligible = [by_id[pid]["name"] for pid in product_ids if pid in by_id and not by_id[pid].get("colissimo_eligible")]
+    return {"eligible": len(ineligible) == 0 and len(product_ids) > 0, "ineligible_products": ineligible, "colissimo_ready": colissimo.is_configured()}
+
+
+@api.post("/admin/orders/{oid}/colissimo/label")
+async def colissimo_generate_label(oid: str, user=Depends(current_staff)):
+    order = await db.orders.find_one({"id": oid}, {"_id": 0})
+    if not order:
+        raise HTTPException(404, "Commande introuvable")
+    try:
+        result = await colissimo.create_shipping_label(order)
+    except colissimo.ColissimoNotConfigured as e:
+        raise HTTPException(400, str(e))
+    except colissimo.ColissimoError as e:
+        raise HTTPException(502, str(e))
+    await db.orders.update_one({"id": oid}, {"$set": {
+        "shipping_carrier": "colissimo",
+        "tracking_number": result["tracking_number"],
+        "shipping_label": result.get("label"),
+        "shipping_status": "label_created",
+        "updated_at": now_iso(),
+    }})
+    return {"ok": True, "tracking_number": result["tracking_number"]}
+
+
+@api.get("/admin/orders/{oid}/colissimo/track")
+async def colissimo_track_order(oid: str, user=Depends(current_staff)):
+    order = await db.orders.find_one({"id": oid}, {"_id": 0})
+    if not order:
+        raise HTTPException(404, "Commande introuvable")
+    if not order.get("tracking_number"):
+        raise HTTPException(400, "Aucune étiquette Colissimo générée pour cette commande")
+    try:
+        result = await colissimo.track_shipment(order["tracking_number"])
+    except colissimo.ColissimoNotConfigured as e:
+        raise HTTPException(400, str(e))
+    except colissimo.ColissimoError as e:
+        raise HTTPException(502, str(e))
+    await db.orders.update_one({"id": oid}, {"$set": {"shipping_status": result["status"], "updated_at": now_iso()}})
+    return result
 
 
 # ----------------------------- Admin: Invoices -----------------------------

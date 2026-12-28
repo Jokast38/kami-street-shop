@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { LogOut, RefreshCw, Plus, Trash2, Edit, Package, ShoppingCart, FileText, Image, TrendingUp, CreditCard, CheckCircle2, XCircle, Download, Receipt, Users, Send, Mail, Inbox, ArrowUpRight, ArrowDownLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { LogOut, RefreshCw, Plus, Trash2, Edit, Package, ShoppingCart, FileText, Image, TrendingUp, CreditCard, CheckCircle2, XCircle, Download, Receipt, Users, Send, Mail, Inbox, ArrowUpRight, ArrowDownLeft, ChevronLeft, ChevronRight, Truck } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 import { Sun, Moon } from "lucide-react";
 
@@ -190,7 +190,7 @@ function ProductsPanel({ items, authAxios, reload }) {
   const [newImageUrl, setNewImageUrl] = useState("");
   const [page, setPage] = useState(1);
 
-  const emptyProd = { name: "", description: "", short_description: "", price: 0, sale_price: null, stock: 0, categories: "", brands: "", images: [], featured: false, active: true, preorder: false, bundle_enabled: false, bundle_quantity: 2, bundle_price: null, variations: [], gtin: "" };
+  const emptyProd = { name: "", description: "", short_description: "", price: 0, sale_price: null, stock: 0, categories: "", brands: "", images: [], featured: false, active: true, preorder: false, bundle_enabled: false, bundle_quantity: 2, bundle_price: null, variations: [], gtin: "", colissimo_eligible: false };
   const [form, setForm] = useState(emptyProd);
 
   const filtered = statusFilter === "all" ? items : items.filter(p => (p.wc_status || (p.active ? "publish" : "draft")) === statusFilter);
@@ -304,6 +304,7 @@ function ProductsPanel({ items, authAxios, reload }) {
       variations: p.variations || [], featured: !!p.featured, active: p.active !== false,
       preorder: !!p.preorder, bundle_enabled: !!p.bundle_enabled,
       bundle_quantity: p.bundle_quantity || 2, bundle_price: p.bundle_price ?? null, gtin: p.gtin || null,
+      colissimo_eligible: !!p.colissimo_eligible,
       ...overrides,
     };
     try {
@@ -346,7 +347,62 @@ function ProductsPanel({ items, authAxios, reload }) {
           <Button onClick={openNew} className="cta-primary rounded-none" data-testid="new-product-btn"><Plus className="w-4 h-4 mr-2" />Nouveau</Button>
         </div>
       </div>
-      <div className="border border-border overflow-x-auto">
+      <div className="space-y-3 md:hidden">
+        {paginated.map(p => {
+          const wcStatus = p.wc_status || (p.active ? "publish" : "draft");
+          const hasVariations = (p.variations || []).length > 0;
+          const variantStock = hasVariations ? p.variations.reduce((s, v) => s + (v.stock || 0), 0) : null;
+          const effectiveStock = hasVariations ? variantStock : p.stock;
+          return (
+            <div key={p.id} className="border border-border p-3" data-testid={`admin-product-mobile-${p.id}`}>
+              <div className="flex gap-3">
+                <div className="relative w-16 h-16 shrink-0">
+                  <img src={p.images?.[0]} alt={p.name} className="w-16 h-16 object-cover" />
+                  {p.images?.length > 1 && (
+                    <span className="absolute -top-1 -right-1 bg-accent text-black text-[10px] font-bold w-5 h-5 flex items-center justify-center rounded-full">
+                      {p.images.length}
+                    </span>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium truncate">{p.name}</div>
+                  <div className="text-sm font-bold mt-0.5">{p.price?.toFixed(2)} €</div>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                    <span className={`px-2 py-0.5 text-[10px] uppercase ${wcStatus === "publish" ? "bg-accent text-black" : "bg-secondary"}`}>
+                      {WC_STATUS_LABELS[wcStatus] || wcStatus}
+                    </span>
+                    <span className={`px-2 py-0.5 text-[10px] uppercase ${(effectiveStock ?? 0) <= 0 && !p.preorder ? "bg-destructive text-white" : p.preorder ? "bg-black text-accent" : "bg-emerald-100 text-emerald-700"}`}>
+                      {(effectiveStock ?? 0) <= 0 && !p.preorder ? "Rupture" : p.preorder ? "Précommande" : "En stock"}
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">{p.active ? "Actif boutique" : "Inactif boutique"}</span>
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-border">
+                <span className="text-xs text-muted-foreground">
+                  Stock : {hasVariations ? `${variantStock} (variantes)` : p.stock}
+                </span>
+                <div className="flex gap-1 shrink-0">
+                  <Button size="icon" variant="ghost" onClick={() => openEdit(p)} data-testid={`edit-product-mobile-${p.id}`}><Edit className="w-4 h-4" /></Button>
+                  <Button size="icon" variant="ghost" onClick={() => del(p.id)} data-testid={`delete-product-mobile-${p.id}`}><Trash2 className="w-4 h-4" /></Button>
+                </div>
+              </div>
+              {!hasVariations && (
+                <div className="flex gap-1 mt-2 flex-wrap">
+                  <Button size="sm" variant="outline" className="rounded-none h-7 px-2 text-[11px] flex-1" onClick={() => toggleStock(p)} data-testid={`toggle-stock-mobile-${p.id}`}>
+                    {(p.stock ?? 0) <= 0 ? "Remettre en stock" : "Marquer en rupture"}
+                  </Button>
+                  <Button size="sm" variant="outline" className="rounded-none h-7 px-2 text-[11px] flex-1" onClick={() => togglePreorder(p)} data-testid={`toggle-preorder-mobile-${p.id}`}>
+                    {p.preorder ? "Retirer précommande" : "Précommande"}
+                  </Button>
+                </div>
+              )}
+              {hasVariations && <div className="text-[11px] text-muted-foreground mt-2">Stock géré par variante — modifier le produit</div>}
+            </div>
+          );
+        })}
+      </div>
+      <div className="border border-border overflow-x-auto hidden md:block">
         <table className="w-full text-sm">
           <thead className="bg-secondary"><tr>
             <th className="text-left p-3">Image</th><th className="text-left p-3">Nom</th>
@@ -532,6 +588,11 @@ function ProductsPanel({ items, authAxios, reload }) {
                 </Button>
               </div>
               {!editing && <p className="text-xs text-muted-foreground mt-1">Enregistrez d'abord le produit pour pouvoir générer son GTIN.</p>}
+            </div>
+
+            <div className="flex items-center gap-2 border border-border p-3">
+              <Switch checked={!!form.colissimo_eligible} onCheckedChange={v => setForm({ ...form, colissimo_eligible: v })} data-testid="colissimo-eligible-switch" />
+              <Label className="cursor-pointer" onClick={() => setForm(f => ({ ...f, colissimo_eligible: !f.colissimo_eligible }))}>Expédiable via Colissimo (petits colis / trottinettes électriques)</Label>
             </div>
 
             <div>
@@ -738,18 +799,62 @@ function PromosPanel({ items, authAxios, reload }) {
   const del = async id => { if (!confirm("Supprimer ce code promo ?")) return; await authAxios.delete(`/admin/promos/${id}`); reload(); };
   return <div>
     <div className="flex justify-between mb-4 items-center"><h2 className="display text-xl font-bold">Codes promo ({items.length})</h2><Button className="cta-primary rounded-none" onClick={() => { setEditing(null); setForm(empty); setOpen(true); }}><Plus className="w-4 h-4 mr-2" />Nouveau</Button></div>
-    <div className="border border-border overflow-x-auto"><table className="w-full text-sm"><thead className="bg-secondary"><tr><th className="text-left p-3">Code</th><th className="text-left p-3">Remise</th><th className="text-left p-3">Utilisations</th><th className="text-left p-3">Statut</th><th></th></tr></thead><tbody>{items.map(p => <tr key={p.id} className="border-t border-border"><td className="p-3 font-mono font-bold">{p.code}</td><td className="p-3">{p.value}{p.discount_type === "percent" ? "%" : " €"}</td><td className="p-3">{p.uses || 0}{p.max_uses ? ` / ${p.max_uses}` : ""}</td><td className="p-3">{p.active ? "Actif" : "Inactif"}</td><td className="p-3 text-right"><Button size="icon" variant="ghost" onClick={() => { setEditing(p); setForm({ ...p, expires_at: p.expires_at ? p.expires_at.slice(0, 10) : "" }); setOpen(true); }}><Edit className="w-4 h-4" /></Button><Button size="icon" variant="ghost" onClick={() => del(p.id)}><Trash2 className="w-4 h-4" /></Button></td></tr>)}</tbody></table></div>
-    <Dialog open={open} onOpenChange={setOpen}><DialogContent><DialogHeader><DialogTitle>{editing ? "Modifier le code promo" : "Nouveau code promo"}</DialogTitle></DialogHeader><div className="space-y-3"><div><Label>Code</Label><Input value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} /></div><div className="grid grid-cols-2 gap-3"><div><Label>Type</Label><Select value={form.discount_type} onValueChange={v => setForm({ ...form, discount_type: v })}><SelectTrigger className="rounded-none"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="percent">Pourcentage</SelectItem><SelectItem value="fixed">Montant fixe</SelectItem></SelectContent></Select></div><div><Label>Valeur</Label><Input type="number" min="0" step="0.01" value={form.value} onChange={e => setForm({ ...form, value: e.target.value })} /></div></div><div className="grid grid-cols-2 gap-3"><div><Label>Minimum (€)</Label><Input type="number" min="0" step="0.01" value={form.min_order} onChange={e => setForm({ ...form, min_order: e.target.value })} /></div><div><Label>Expiration</Label><Input type="date" value={form.expires_at || ""} onChange={e => setForm({ ...form, expires_at: e.target.value })} /></div></div><div><Label>Nombre max. d'utilisations (optionnel)</Label><Input type="number" min="1" value={form.max_uses || ""} onChange={e => setForm({ ...form, max_uses: e.target.value })} /></div><div className="flex items-center gap-2"><Switch checked={form.active} onCheckedChange={v => setForm({ ...form, active: v })} /><Label>Actif</Label></div><Button onClick={save} className="cta-primary rounded-none w-full">Enregistrer</Button></div></DialogContent></Dialog>
+    <div className="space-y-3 md:hidden">
+      {items.map(p => (
+        <div key={p.id} className="border border-border p-3" data-testid={`promo-mobile-${p.id}`}>
+          <div className="flex justify-between items-start gap-2">
+            <div>
+              <div className="font-mono font-bold text-lg">{p.code}</div>
+              <div className="text-sm mt-0.5">{p.value}{p.discount_type === "percent" ? "%" : " €"} de remise</div>
+            </div>
+            <span className={`px-2 py-0.5 text-[10px] uppercase shrink-0 ${p.active ? "bg-accent text-black" : "bg-secondary"}`}>{p.active ? "Actif" : "Inactif"}</span>
+          </div>
+          <div className="text-xs text-muted-foreground mt-2">Utilisations : {p.uses || 0}{p.max_uses ? ` / ${p.max_uses}` : ""}</div>
+          <div className="flex gap-1 mt-3 pt-3 border-t border-border justify-end">
+            <Button size="icon" variant="ghost" onClick={() => { setEditing(p); setForm({ ...p, expires_at: p.expires_at ? p.expires_at.slice(0, 10) : "" }); setOpen(true); }}><Edit className="w-4 h-4" /></Button>
+            <Button size="icon" variant="ghost" onClick={() => del(p.id)}><Trash2 className="w-4 h-4" /></Button>
+          </div>
+        </div>
+      ))}
+    </div>
+    <div className="border border-border overflow-x-auto hidden md:block"><table className="w-full text-sm"><thead className="bg-secondary"><tr><th className="text-left p-3">Code</th><th className="text-left p-3">Remise</th><th className="text-left p-3">Utilisations</th><th className="text-left p-3">Statut</th><th></th></tr></thead><tbody>{items.map(p => <tr key={p.id} className="border-t border-border"><td className="p-3 font-mono font-bold">{p.code}</td><td className="p-3">{p.value}{p.discount_type === "percent" ? "%" : " €"}</td><td className="p-3">{p.uses || 0}{p.max_uses ? ` / ${p.max_uses}` : ""}</td><td className="p-3">{p.active ? "Actif" : "Inactif"}</td><td className="p-3 text-right"><Button size="icon" variant="ghost" onClick={() => { setEditing(p); setForm({ ...p, expires_at: p.expires_at ? p.expires_at.slice(0, 10) : "" }); setOpen(true); }}><Edit className="w-4 h-4" /></Button><Button size="icon" variant="ghost" onClick={() => del(p.id)}><Trash2 className="w-4 h-4" /></Button></td></tr>)}</tbody></table></div>
+    <Dialog open={open} onOpenChange={setOpen}><DialogContent><DialogHeader><DialogTitle>{editing ? "Modifier le code promo" : "Nouveau code promo"}</DialogTitle></DialogHeader><div className="space-y-3"><div><Label>Code</Label><Input value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} /></div><div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><Label>Type</Label><Select value={form.discount_type} onValueChange={v => setForm({ ...form, discount_type: v })}><SelectTrigger className="rounded-none"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="percent">Pourcentage</SelectItem><SelectItem value="fixed">Montant fixe</SelectItem></SelectContent></Select></div><div><Label>Valeur</Label><Input type="number" min="0" step="0.01" value={form.value} onChange={e => setForm({ ...form, value: e.target.value })} /></div></div><div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><Label>Minimum (€)</Label><Input type="number" min="0" step="0.01" value={form.min_order} onChange={e => setForm({ ...form, min_order: e.target.value })} /></div><div><Label>Expiration</Label><Input type="date" value={form.expires_at || ""} onChange={e => setForm({ ...form, expires_at: e.target.value })} /></div></div><div><Label>Nombre max. d'utilisations (optionnel)</Label><Input type="number" min="1" value={form.max_uses || ""} onChange={e => setForm({ ...form, max_uses: e.target.value })} /></div><div className="flex items-center gap-2"><Switch checked={form.active} onCheckedChange={v => setForm({ ...form, active: v })} /><Label>Actif</Label></div><Button onClick={save} className="cta-primary rounded-none w-full">Enregistrer</Button></div></DialogContent></Dialog>
   </div>;
 }
 
 function OrdersPanel({ items, products, authAxios, reload }) {
   const [detail, setDetail] = useState(null);
+  const [colissimo, setColissimo] = useState(null);
+  const [colissimoLoading, setColissimoLoading] = useState(false);
   const setStatus = async (id, status) => {
     await authAxios.put(`/admin/orders/${id}/status`, { status });
     toast.success("Statut mis à jour"); reload();
   };
   const PROVIDER_LABELS = { stripe: "Carte (Stripe)", mollie: "Carte (Mollie)", alma: "Alma (plusieurs fois)", qonto: "Virement (Qonto)", in_store: "Vente en boutique", woocommerce: "WooCommerce" };
+  useEffect(() => {
+    if (!detail) { setColissimo(null); return; }
+    authAxios.get(`/admin/orders/${detail.id}/colissimo/eligibility`).then(r => setColissimo(r.data)).catch(() => setColissimo(null));
+  }, [detail, authAxios]);
+  const generateLabel = async () => {
+    setColissimoLoading(true);
+    try {
+      const { data } = await authAxios.post(`/admin/orders/${detail.id}/colissimo/label`);
+      toast.success(`Étiquette créée — suivi : ${data.tracking_number}`);
+      setDetail(d => ({ ...d, tracking_number: data.tracking_number, shipping_carrier: "colissimo" }));
+      reload();
+    } catch (e) { toast.error(e?.response?.data?.detail || "Erreur Colissimo"); }
+    finally { setColissimoLoading(false); }
+  };
+  const refreshTracking = async () => {
+    setColissimoLoading(true);
+    try {
+      const { data } = await authAxios.get(`/admin/orders/${detail.id}/colissimo/track`);
+      toast.success(`Statut : ${data.status || "inconnu"}`);
+      setDetail(d => ({ ...d, shipping_status: data.status }));
+      reload();
+    } catch (e) { toast.error(e?.response?.data?.detail || "Erreur Colissimo"); }
+    finally { setColissimoLoading(false); }
+  };
   const variantLabel = (it) => {
     if (!it.variation_id) return null;
     const prod = (products || []).find(p => p.id === it.product_id);
@@ -759,7 +864,39 @@ function OrdersPanel({ items, products, authAxios, reload }) {
   return (
     <div>
       <h2 className="display text-xl font-bold mb-4">Commandes ({items.length})</h2>
-      <div className="border border-border overflow-x-auto">
+      <div className="space-y-3 md:hidden">
+        {items.length === 0 ? (
+          <div className="p-8 text-center text-muted-foreground border border-border">Aucune commande</div>
+        ) : items.map(o => (
+          <div key={o.id} className="border border-border p-3" data-testid={`admin-order-mobile-${o.id}`}>
+            <div className="flex justify-between items-start gap-2">
+              <div className="min-w-0">
+                <div className="font-mono text-xs text-muted-foreground">{o.order_no}</div>
+                <div className="font-medium truncate mt-0.5">{o.customer_name}</div>
+                <div className="text-xs text-muted-foreground truncate">{o.customer_email}</div>
+              </div>
+              <div className="text-right shrink-0">
+                <div className="font-bold">{o.total?.toFixed(2)} €</div>
+                <span className={`px-2 py-0.5 text-[10px] uppercase inline-block mt-1 ${o.status === "paid" ? "bg-accent text-black" : "bg-secondary"}`}>{o.status}</span>
+              </div>
+            </div>
+            <div className="text-xs text-muted-foreground mt-2">{new Date(o.created_at).toLocaleString("fr-FR")}</div>
+            <div className="flex items-center gap-2 mt-3 pt-3 border-t border-border">
+              <Select value={o.status} onValueChange={v => setStatus(o.id, v)}>
+                <SelectTrigger className="h-9 rounded-none text-xs flex-1"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pending">En attente</SelectItem>
+                  <SelectItem value="paid">Payée</SelectItem>
+                  <SelectItem value="shipped">Expédiée</SelectItem>
+                  <SelectItem value="cancelled">Annulée</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button size="icon" variant="outline" className="rounded-none shrink-0" onClick={() => setDetail(o)} data-testid={`order-detail-btn-mobile-${o.id}`} title="Voir le détail"><FileText className="w-4 h-4" /></Button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="border border-border overflow-x-auto hidden md:block">
         <table className="w-full text-sm">
           <thead className="bg-secondary"><tr>
             <th className="text-left p-3">N°</th><th className="text-left p-3">Client</th>
@@ -800,7 +937,7 @@ function OrdersPanel({ items, products, authAxios, reload }) {
             <>
               <DialogHeader><DialogTitle>Commande {detail.order_no}</DialogTitle></DialogHeader>
               <div className="space-y-4 text-sm">
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <div className="text-xs uppercase tracking-widest text-muted-foreground mb-1">Client</div>
                     <div className="font-bold">{detail.customer_name}</div>
@@ -846,6 +983,33 @@ function OrdersPanel({ items, products, authAxios, reload }) {
 
                 <div className="flex justify-between font-bold text-base border-t border-border pt-3">
                   <span>Total</span><span>{detail.total?.toFixed(2)} €</span>
+                </div>
+
+                <div className="border border-border p-3" data-testid="order-colissimo-section">
+                  <div className="text-xs uppercase tracking-widest text-muted-foreground mb-2 flex items-center gap-1.5"><Truck className="w-3.5 h-3.5" />Expédition Colissimo</div>
+                  {detail.tracking_number ? (
+                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                      <div>
+                        <div>N° de suivi : <span className="font-mono font-bold">{detail.tracking_number}</span></div>
+                        {detail.shipping_status && <div className="text-xs text-muted-foreground mt-0.5">Statut : {detail.shipping_status}</div>}
+                      </div>
+                      <Button size="sm" variant="outline" className="rounded-none" onClick={refreshTracking} disabled={colissimoLoading} data-testid="colissimo-refresh-tracking-btn">
+                        <RefreshCw className={`w-4 h-4 mr-2 ${colissimoLoading ? "animate-spin" : ""}`} />Actualiser le suivi
+                      </Button>
+                    </div>
+                  ) : !colissimo ? (
+                    <div className="text-sm text-muted-foreground">Vérification de l'éligibilité...</div>
+                  ) : !colissimo.colissimo_ready ? (
+                    <div className="text-sm text-muted-foreground">Intégration Colissimo pas encore configurée (identifiants API à renseigner).</div>
+                  ) : !colissimo.eligible ? (
+                    <div className="text-sm text-muted-foreground">
+                      Non éligible Colissimo{colissimo.ineligible_products?.length > 0 && <> : {colissimo.ineligible_products.join(", ")} n'{colissimo.ineligible_products.length > 1 ? "ont" : "a"} pas été marqué{colissimo.ineligible_products.length > 1 ? "s" : ""} « Expédiable via Colissimo » dans sa fiche produit</>}.
+                    </div>
+                  ) : (
+                    <Button size="sm" className="cta-primary rounded-none" onClick={generateLabel} disabled={colissimoLoading} data-testid="colissimo-generate-label-btn">
+                      {colissimoLoading ? "Génération..." : "Générer l'étiquette Colissimo"}
+                    </Button>
+                  )}
                 </div>
               </div>
             </>
@@ -1041,7 +1205,29 @@ function BlogPanel({ items, products, authAxios, reload }) {
         <h2 className="display text-xl font-bold">Articles ({items.length})</h2>
         <Button onClick={() => { setEditing(null); setForm(empty); setOpen(true); }} className="cta-primary rounded-none"><Plus className="w-4 h-4 mr-2" />Nouveau</Button>
       </div>
-      <div className="overflow-x-auto border border-border">
+      <div className="space-y-3 md:hidden">
+        {[...items].sort((a, b) => (b.published_at || "").localeCompare(a.published_at || "")).map(b => (
+          <div key={b.id} className="border border-border p-3" data-testid={`blog-mobile-${b.id}`}>
+            <div className="font-bold" dangerouslySetInnerHTML={{ __html: b.title }} />
+            <div className="text-xs text-muted-foreground">/blog/{b.slug}</div>
+            <div className="flex flex-wrap items-center gap-2 mt-2">
+              <span className={`text-xs px-2 py-0.5 rounded ${b.published ? "bg-emerald-100 text-emerald-700" : "bg-secondary text-muted-foreground"}`}>
+                {b.published ? "Publié" : "Brouillon"}
+              </span>
+              <span className="text-xs text-muted-foreground">{(b.categories && b.categories[0]) || "—"}</span>
+              <span className="text-xs text-muted-foreground">· {b.views || 0} vues</span>
+            </div>
+            <div className="flex items-center justify-between mt-3 pt-3 border-t border-border">
+              <span className="text-xs text-muted-foreground">{b.published_at ? new Date(b.published_at).toLocaleDateString("fr-FR") : "—"}</span>
+              <div className="flex gap-1">
+                <Button size="icon" variant="ghost" onClick={() => { setEditing(b); setForm({ ...b, faq: b.faq || [] }); setOpen(true); }}><Edit className="w-4 h-4" /></Button>
+                <Button size="icon" variant="ghost" onClick={() => del(b.id)}><Trash2 className="w-4 h-4" /></Button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="overflow-x-auto border border-border hidden md:block">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-secondary/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
@@ -1681,7 +1867,35 @@ function InvoicesPanel({ items, orders, authAxios, reload }) {
         </div>
       </div>
 
-      <div className="border border-border overflow-x-auto">
+      <div className="space-y-3 md:hidden">
+        {items.length === 0 ? (
+          <div className="p-8 text-center text-muted-foreground border border-border">Aucune facture</div>
+        ) : items.map(inv => {
+          const { total } = computeInvoiceTotals(inv);
+          return (
+            <div key={inv.id} className="border border-border p-3" data-testid={`admin-invoice-mobile-${inv.id}`}>
+              <div className="flex justify-between items-start gap-2">
+                <div className="min-w-0">
+                  <div className="font-mono text-xs text-muted-foreground">{inv.invoice_no}</div>
+                  <div className="font-medium truncate mt-0.5">{inv.customer_name}</div>
+                  <div className="text-xs text-muted-foreground truncate">{inv.customer_email}</div>
+                </div>
+                <div className="font-bold shrink-0">{total.toFixed(2)} €</div>
+              </div>
+              <div className="text-xs text-muted-foreground mt-2">
+                Commande : {inv.order_no || "—"} · {inv.created_at ? new Date(inv.created_at).toLocaleDateString("fr-FR") : ""}
+              </div>
+              <div className="flex justify-end gap-1 mt-3 pt-3 border-t border-border">
+                <Button size="icon" variant="ghost" onClick={() => downloadPdf(inv)} disabled={downloadingId === inv.id}><Download className="w-4 h-4" /></Button>
+                <Button size="icon" variant="ghost" onClick={() => sendByEmail(inv)} disabled={sendingId === inv.id || !inv.customer_email} title="Envoyer par email"><Send className="w-4 h-4" /></Button>
+                <Button size="icon" variant="ghost" onClick={() => openEdit(inv)}><Edit className="w-4 h-4" /></Button>
+                <Button size="icon" variant="ghost" onClick={() => del(inv.id)}><Trash2 className="w-4 h-4" /></Button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="border border-border overflow-x-auto hidden md:block">
         <table className="w-full text-sm">
           <thead className="bg-secondary"><tr>
             <th className="text-left p-3">N°</th><th className="text-left p-3">Client</th>
@@ -1721,12 +1935,12 @@ function InvoicesPanel({ items, orders, authAxios, reload }) {
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{editing ? `Modifier ${editing.invoice_no}` : "Nouvelle facture"}</DialogTitle></DialogHeader>
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div><Label>Nom du client</Label><Input value={form.customer_name} onChange={e => setForm({ ...form, customer_name: e.target.value })} /></div>
               <div><Label>Email</Label><Input type="email" value={form.customer_email} onChange={e => setForm({ ...form, customer_email: e.target.value })} /></div>
             </div>
             <div><Label>Adresse</Label><Input value={form.billing_address.line1} onChange={e => setForm({ ...form, billing_address: { ...form.billing_address, line1: e.target.value } })} /></div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div><Label>Code postal</Label><Input value={form.billing_address.postal_code} onChange={e => setForm({ ...form, billing_address: { ...form.billing_address, postal_code: e.target.value } })} /></div>
               <div><Label>Ville</Label><Input value={form.billing_address.city} onChange={e => setForm({ ...form, billing_address: { ...form.billing_address, city: e.target.value } })} /></div>
               <div><Label>Pays</Label><Input value={form.billing_address.country} onChange={e => setForm({ ...form, billing_address: { ...form.billing_address, country: e.target.value } })} /></div>
@@ -1736,7 +1950,7 @@ function InvoicesPanel({ items, orders, authAxios, reload }) {
               <Label>Articles</Label>
               <div className="space-y-2 mt-2">
                 {form.items.map((it, idx) => (
-                  <div key={idx} className="grid grid-cols-[80px_1fr_60px_90px_auto] gap-2 items-center">
+                  <div key={idx} className="grid grid-cols-2 sm:grid-cols-[80px_1fr_60px_90px_auto] gap-2 items-center">
                     <Input placeholder="Réf." value={it.ref || ""} onChange={e => updateItem(idx, { ref: e.target.value })} />
                     <Input placeholder="Description" value={it.name} onChange={e => updateItem(idx, { name: e.target.value })} />
                     <Input type="number" placeholder="Qté" value={it.quantity} onChange={e => updateItem(idx, { quantity: e.target.value })} />
@@ -1748,7 +1962,7 @@ function InvoicesPanel({ items, orders, authAxios, reload }) {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div><Label>Taux de TVA (%)</Label><Input type="number" step="0.1" value={form.tax_rate} onChange={e => setForm({ ...form, tax_rate: e.target.value })} /></div>
               <div>
                 <Label>Mode de règlement</Label>
@@ -1814,7 +2028,29 @@ function CollaboratorsPanel({ authAxios, currentEmail }) {
           <Plus className="w-4 h-4 mr-2" />Nouveau
         </Button>
       </div>
-      <div className="border border-border overflow-x-auto">
+      <div className="space-y-3 md:hidden">
+        {items.map(u => (
+          <div key={u.id} className="border border-border p-3" data-testid={`collaborator-mobile-${u.id}`}>
+            <div className="flex justify-between items-start gap-2">
+              <div className="min-w-0">
+                <div className="font-medium truncate">{u.email}{u.email === currentEmail && <span className="text-xs text-muted-foreground ml-1">(vous)</span>}</div>
+                <div className="text-xs text-muted-foreground mt-0.5">Ajouté le {u.created_at ? new Date(u.created_at).toLocaleDateString("fr-FR") : "—"}</div>
+              </div>
+              <Button size="icon" variant="ghost" onClick={() => del(u.id)} className="shrink-0"><Trash2 className="w-4 h-4" /></Button>
+            </div>
+            <div className="mt-3 pt-3 border-t border-border">
+              <Select value={u.role} onValueChange={v => changeRole(u.id, v)}>
+                <SelectTrigger className="h-9 rounded-none text-xs w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="admin">Admin</SelectItem>
+                  <SelectItem value="employee">Employé</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="border border-border overflow-x-auto hidden md:block">
         <table className="w-full text-sm">
           <thead className="bg-secondary"><tr>
             <th className="text-left p-3">Email</th><th className="text-left p-3">Rôle</th>
@@ -1939,8 +2175,8 @@ function MailboxPanel({ authAxios }) {
     <div>
       <div className="flex justify-between items-center mb-4 flex-wrap gap-3">
         <h2 className="display text-xl font-bold flex items-center gap-2"><Mail className="w-5 h-5" />Messagerie</h2>
-        <div className="flex items-center gap-2 flex-wrap">
-          <Input placeholder="Rechercher..." value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => e.key === "Enter" && load()} className="rounded-none h-9 w-48" />
+        <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+          <Input placeholder="Rechercher..." value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => e.key === "Enter" && load()} className="rounded-none h-9 w-full sm:w-48" />
           <Button variant="outline" className="rounded-none" onClick={syncInbox} disabled={syncing} data-testid="mailbox-sync-btn">
             <RefreshCw className={`w-4 h-4 mr-2 ${syncing ? "animate-spin" : ""}`} />Actualiser
           </Button>
@@ -1960,7 +2196,7 @@ function MailboxPanel({ authAxios }) {
       </div>
 
       <div className="grid md:grid-cols-[340px_1fr] gap-4 border border-border" style={{ minHeight: "480px" }}>
-        <div className="border-r border-border overflow-y-auto max-h-[600px]">
+        <div className={`border-r border-border overflow-y-auto max-h-[600px] ${selectedFull ? "hidden md:block" : "block"}`}>
           {items.length === 0 ? (
             <div className="p-8 text-center text-sm text-muted-foreground">Aucun email</div>
           ) : items.map(item => (
@@ -1983,11 +2219,14 @@ function MailboxPanel({ authAxios }) {
           ))}
         </div>
 
-        <div className="p-4 overflow-y-auto max-h-[600px]">
+        <div className={`p-4 overflow-y-auto max-h-[600px] ${selectedFull ? "block" : "hidden md:block"}`}>
           {!selectedFull ? (
             <div className="h-full flex items-center justify-center text-sm text-muted-foreground">Sélectionnez un email</div>
           ) : (
             <div>
+              <Button size="sm" variant="outline" className="rounded-none mb-3 md:hidden" onClick={() => { setSelected(null); setSelectedFull(null); }}>
+                ← Retour à la liste
+              </Button>
               <div className="flex justify-between items-start mb-4 gap-3">
                 <div>
                   <h3 className="font-bold text-lg">{selectedFull.subject || "(sans objet)"}</h3>
@@ -2024,7 +2263,7 @@ function MailboxPanel({ authAxios }) {
         <DialogContent>
           <DialogHeader><DialogTitle>Nouveau message</DialogTitle></DialogHeader>
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div><Label>Destinataire (email)</Label><Input type="email" value={compose.to_email} onChange={e => setCompose({ ...compose, to_email: e.target.value })} /></div>
               <div><Label>Nom (optionnel)</Label><Input value={compose.to_name} onChange={e => setCompose({ ...compose, to_name: e.target.value })} /></div>
             </div>
@@ -2264,7 +2503,7 @@ function CampaignsPanel({ authAxios }) {
       </div>
 
       <div className="grid md:grid-cols-[300px_1fr] gap-4">
-        <div className="border border-border overflow-y-auto max-h-[600px]">
+        <div className={`border border-border overflow-y-auto max-h-[600px] ${selected ? "hidden md:block" : "block"}`}>
           {campaigns.length === 0 ? (
             <div className="p-8 text-center text-sm text-muted-foreground">Aucune campagne</div>
           ) : campaigns.map(c => (
@@ -2286,11 +2525,14 @@ function CampaignsPanel({ authAxios }) {
           ))}
         </div>
 
-        <div className="p-4 border border-border">
+        <div className={`p-4 border border-border ${selected ? "block" : "hidden md:block"}`}>
           {!selected ? (
             <div className="h-full flex items-center justify-center text-sm text-muted-foreground">Sélectionnez une campagne</div>
           ) : (
             <div>
+              <Button size="sm" variant="outline" className="rounded-none mb-3 md:hidden" onClick={() => setSelected(null)}>
+                ← Retour aux campagnes
+              </Button>
               <div className="flex justify-between items-start mb-4 gap-3 flex-wrap">
                 <div>
                   <h3 className="font-bold text-lg">{selected.name}</h3>
@@ -2362,7 +2604,38 @@ function CampaignsPanel({ authAxios }) {
                 </Button>
               </div>
 
-              <div className="border border-border overflow-y-auto max-h-[360px]">
+              <div className="space-y-2 md:hidden max-h-[420px] overflow-y-auto">
+                {leads.length === 0 ? (
+                  <div className="p-4 text-center text-muted-foreground text-xs border border-border">Aucun contact — importez un fichier ou ajoutez-en un manuellement ci-dessus</div>
+                ) : leads.map(l => (
+                  <div key={l.id} className="border border-border p-3" data-testid={`campaign-lead-mobile-${l.id}`}>
+                    <div className="flex justify-between items-start gap-2">
+                      <div className="min-w-0">
+                        <div className="font-medium truncate">{l.association || l.name || l.email}</div>
+                        <div className="text-xs text-muted-foreground truncate">{l.email}</div>
+                      </div>
+                      <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0" onClick={() => delLead(l.id)} title="Retirer"><Trash2 className="w-3.5 h-3.5" /></Button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 mt-2 text-xs text-muted-foreground">
+                      {l.type_structure && <span>{l.type_structure}</span>}
+                      {l.city && <span>· {l.city}</span>}
+                      {l.phone && <span>· {l.phone}</span>}
+                    </div>
+                    <div className="mt-2">
+                      {l.replied ? (
+                        <span className="text-[10px] uppercase text-green-600 font-semibold">Répondu</span>
+                      ) : l.status === "sent" ? (
+                        <span className="text-[10px] uppercase text-accent">Envoyé</span>
+                      ) : l.status === "failed" ? (
+                        <span className="text-[10px] uppercase text-red-500">Échec</span>
+                      ) : (
+                        <span className="text-[10px] uppercase text-muted-foreground">En attente</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="border border-border overflow-y-auto max-h-[360px] hidden md:block">
                 <table className="w-full text-sm">
                   <thead className="sticky top-0 bg-secondary">
                     <tr>
