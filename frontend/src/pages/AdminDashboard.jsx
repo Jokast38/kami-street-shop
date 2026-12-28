@@ -2280,7 +2280,19 @@ function MailboxPanel({ authAxios }) {
 }
 
 // Brand palette (matches --accent / --foreground in index.css): lime #D9FF33, near-black #0F0F10.
-const buildFlyerTemplateHtml = () => `
+// Modèle réutilisable pour toutes les campagnes : seul le texte (headline + message) change,
+// la mise en page (logo, bannière, atouts, témoignage, CTA, pied de page) reste identique pour
+// garder une identité visuelle cohérente d'une campagne à l'autre, sans jamais coder de HTML.
+const escapeHtmlForEmail = (s) => (s || "")
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const textToEmailParagraph = (text) => escapeHtmlForEmail(text).replace(/\n/g, "<br>");
+
+const buildCampaignEmailHtml = ({
+  kicker = "CENTRES SOCIAUX & ESPACES DE VIE SOCIALE",
+  headline = "KAMISTREET vous propose\nune solution clé en main.",
+  accentLine = "Faites bouger votre quartier",
+  message = "",
+} = {}) => `
 <!doctype html>
 <html lang="fr" xmlns="http://www.w3.org/1999/xhtml">
 <head>
@@ -2316,10 +2328,10 @@ const buildFlyerTemplateHtml = () => `
         <tr><td><img src="https://kamistreet.fr/logo/ban-mail-asso.jpg" width="680" alt="Un moniteur KAMISTREET accompagne une famille lors d'une initiation au vélo électrique" style="width:100%;max-width:680px;height:auto"></td></tr>
 
         <tr><td class="px" style="padding:42px 48px 50px;background:#0b0c0b">
-          <p style="margin:0 0 17px;color:#c6f432;font-size:11px;line-height:15px;font-weight:800;letter-spacing:2px">CENTRES SOCIAUX &amp; ESPACES DE VIE SOCIALE</p>
-          <h1 class="headline" style="margin:0 0 10px;color:#fff;font-family:Georgia,'Times New Roman',serif;font-size:44px;line-height:47px;font-weight:400;letter-spacing:-1px">KAMISTREET vous propose<br>une solution clé en main.</h1>
-          <p style="margin:0 0 22px;color:#c6f432;font-size:14px;line-height:19px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase">Faites bouger votre quartier</p>
-          <p style="margin:0;max-width:520px;color:#dddcd7;font-size:16px;line-height:26px">Bonjour {{name}},<br><br>KAMISTREET est fournisseur de solutions de mobilité adaptées aux projets portés par les <strong style="color:#fff">centres sociaux</strong>. Nous accompagnons vos actions d'aller-vers et vos projets d'apprentissage du vélo, pour vos jeunes, vos familles et vos habitants.<br><br>Nous souhaitons proposer à {{association}} la mise en place d'un partenariat autour de deux axes : les projets d'« aller-vers », grâce au <strong style="color:#fff">Curbee</strong>, un véhicule électrique mobile aménageable pour l'accès aux droits, l'inclusion numérique, la parentalité et les animations de proximité ; et les projets d'apprentissage du vélo et de mobilité douce, avec des <strong style="color:#fff">vélos à assistance électrique</strong> individuels et familiaux, adaptés aux actions menées auprès des familles.<br><br>Au-delà de la fourniture des équipements, nous souhaitons vous accompagner dans la définition de vos besoins, la construction de vos projets et l'étude des financements mobilisables auprès de partenaires tels que la CAF, le Département, la CNAV ou la Région.</p>
+          <p style="margin:0 0 17px;color:#c6f432;font-size:11px;line-height:15px;font-weight:800;letter-spacing:2px">${escapeHtmlForEmail(kicker)}</p>
+          <h1 class="headline" style="margin:0 0 10px;color:#fff;font-family:Georgia,'Times New Roman',serif;font-size:44px;line-height:47px;font-weight:400;letter-spacing:-1px">${textToEmailParagraph(headline)}</h1>
+          <p style="margin:0 0 22px;color:#c6f432;font-size:14px;line-height:19px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase">${escapeHtmlForEmail(accentLine)}</p>
+          <p style="margin:0;max-width:520px;color:#dddcd7;font-size:16px;line-height:26px">${textToEmailParagraph(message)}</p>
         </td></tr>
 
         <tr><td class="px" align="center" style="padding:48px 38px 30px;background:#f8f6f0">
@@ -2382,15 +2394,24 @@ const buildFlyerTemplateHtml = () => `
 </body>
 </html>`.trim();
 
+const FLYER_MESSAGE_DEFAULT = `Bonjour {{name}},
+
+KAMISTREET est fournisseur de solutions de mobilité adaptées aux projets portés par les centres sociaux. Nous accompagnons vos actions d'aller-vers et vos projets d'apprentissage du vélo, pour vos jeunes, vos familles et vos habitants.
+
+Nous souhaitons proposer à {{association}} la mise en place d'un partenariat autour de deux axes : les projets d'« aller-vers », grâce au Curbee, un véhicule électrique mobile aménageable pour l'accès aux droits, l'inclusion numérique, la parentalité et les animations de proximité ; et les projets d'apprentissage du vélo et de mobilité douce, avec des vélos à assistance électrique individuels et familiaux, adaptés aux actions menées auprès des familles.
+
+Au-delà de la fourniture des équipements, nous souhaitons vous accompagner dans la définition de vos besoins, la construction de vos projets et l'étude des financements mobilisables auprès de partenaires tels que la CAF, le Département, la CNAV ou la Région.`;
+
 const FLYER_TEMPLATE = {
   subject: "KAMISTREET — Faites bouger votre quartier, {{association}}",
-  html: buildFlyerTemplateHtml(),
+  headline: "KAMISTREET vous propose\nune solution clé en main.",
+  message: FLYER_MESSAGE_DEFAULT,
 };
 
 function CampaignsPanel({ authAxios }) {
   const [campaigns, setCampaigns] = useState([]);
   const [open, setOpen] = useState(false);
-  const emptyForm = { name: "", subject: "", html: "" };
+  const emptyForm = { name: "", subject: "", headline: FLYER_TEMPLATE.headline, message: "" };
   const [form, setForm] = useState(emptyForm);
   const [selected, setSelected] = useState(null);
   const [leads, setLeads] = useState([]);
@@ -2412,7 +2433,7 @@ function CampaignsPanel({ authAxios }) {
 
   const openCampaign = (c) => { setSelected(c); loadLeads(c.id); setLeadForm(emptyLead); };
 
-  const useFlyerTemplate = () => setForm(f => ({ ...f, subject: FLYER_TEMPLATE.subject, html: FLYER_TEMPLATE.html }));
+  const useFlyerTemplate = () => setForm(f => ({ ...f, subject: FLYER_TEMPLATE.subject, headline: FLYER_TEMPLATE.headline, message: FLYER_TEMPLATE.message }));
 
   const addLead = async () => {
     if (!selected || !leadForm.email) return;
@@ -2448,7 +2469,8 @@ function CampaignsPanel({ authAxios }) {
 
   const create = async () => {
     try {
-      await authAxios.post("/admin/campaigns", form);
+      const html = buildCampaignEmailHtml({ headline: form.headline, message: form.message });
+      await authAxios.post("/admin/campaigns", { name: form.name, subject: form.subject, html });
       toast.success("Campagne créée");
       setOpen(false); setForm(emptyForm); load();
     } catch { toast.error("Erreur"); }
@@ -2685,19 +2707,21 @@ function CampaignsPanel({ authAxios }) {
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto">
           <DialogHeader><DialogTitle>Nouvelle campagne</DialogTitle></DialogHeader>
           <div className="space-y-3">
+            <p className="text-xs text-muted-foreground">Aucun code HTML à écrire : la mise en page (logo, bannière, atouts, témoignage, pied de page) reprend automatiquement celle de la campagne « Faites bouger votre quartier ». Il te suffit de remplir le texte ci-dessous.</p>
             <div><Label>Nom (interne)</Label><Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Ex: Associations - rentrée 2026" /></div>
             <Button type="button" variant="outline" size="sm" className="rounded-none" onClick={useFlyerTemplate} data-testid="campaign-use-flyer-template-btn">
-              Utiliser le modèle du flyer associations
+              Reprendre le texte du flyer associations
             </Button>
-            <div><Label>Objet de l'email</Label><Input value={form.subject} onChange={e => setForm({ ...form, subject: e.target.value })} /></div>
+            <div><Label>Objet de l'email</Label><Input value={form.subject} onChange={e => setForm({ ...form, subject: e.target.value })} placeholder="Ex: KAMISTREET — Faites bouger votre quartier, {{association}}" data-testid="campaign-subject-input" /></div>
+            <div><Label>Titre principal (gros texte, sur fond noir)</Label><Textarea rows={2} value={form.headline} onChange={e => setForm({ ...form, headline: e.target.value })} data-testid="campaign-headline-input" /></div>
             <div>
-              <Label>Email complet (HTML autonome — logo, mise en page, pied de page inclus. Variables {"{{name}}"} et {"{{association}}"})</Label>
-              <Textarea rows={10} value={form.html} onChange={e => setForm({ ...form, html: e.target.value })} />
+              <Label>Message (texte brut — une ligne vide = un nouveau paragraphe. Variables {"{{name}}"} et {"{{association}}"} disponibles)</Label>
+              <Textarea rows={10} value={form.message} onChange={e => setForm({ ...form, message: e.target.value })} placeholder="Bonjour {{name}}, ..." data-testid="campaign-message-input" />
             </div>
-            <Button onClick={create} disabled={!form.name || !form.subject || !form.html} className="cta-primary rounded-none w-full">
+            <Button onClick={create} disabled={!form.name || !form.subject || !form.message} className="cta-primary rounded-none w-full">
               Créer la campagne
             </Button>
           </div>
