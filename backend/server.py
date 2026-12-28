@@ -2481,6 +2481,8 @@ async def calculate_checkout(body: CheckoutIn):
             variation = next((v for v in prod.get("variations", []) if v["id"] == it.variation_id), None)
             if not variation:
                 raise HTTPException(400, "Variante introuvable")
+            if not prod.get("preorder") and (variation.get("stock") or 0) <= 0:
+                raise HTTPException(400, f"Cette variante de « {prod['name']} » est en rupture de stock")
             unit_price = variation.get("sale_price") or variation["price"]
         quantity = it.quantity
         bundle_quantity = int(prod.get("bundle_quantity") or 2)

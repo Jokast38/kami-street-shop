@@ -14,7 +14,8 @@ export default function ProductDetail() {
   const { slug } = useParams();
   const [p, setP] = useState(null);
   const [qty, setQty] = useState(1);
-  const [selVar, setSelVar] = useState(null);
+  const [selVarId, setSelVarId] = useState(null);
+  const [selAttrs, setSelAttrs] = useState({});
   const [activeImg, setActiveImg] = useState(0);
   const { addItem } = useCart();
   const [introuvable, setIntrouvable] = useState(false);
@@ -26,8 +27,40 @@ export default function ProductDetail() {
       .catch(e => { if (e?.response?.status === 404) setIntrouvable(true); });
   }, [slug]);
 
+  useEffect(() => { setSelVarId(null); setSelAttrs({}); setQty(1); }, [slug]);
+
   if (introuvable) return <NotFound titre="Produit introuvable" />;
   if (!p) return <div className="p-12 text-center text-muted-foreground">Chargement...</div>;
+
+  const variations = p.variations || [];
+  // Ordre privilégié Couleur puis Taille (ordre d'achat naturel), puis tout autre attribut rencontré.
+  const attrKeys = Array.from(new Set(variations.flatMap(v => Object.keys(v.attributes || {}))))
+    .sort((a, b) => ["couleur", "taille"].indexOf(a.toLowerCase()) - ["couleur", "taille"].indexOf(b.toLowerCase()));
+  const hasAttrs = attrKeys.length > 0;
+
+  const selVar = hasAttrs
+    ? (attrKeys.every(k => selAttrs[k]) ? variations.find(v => attrKeys.every(k => (v.attributes || {})[k] === selAttrs[k])) || null : null)
+    : variations.find(v => v.id === selVarId) || null;
+
+  const availableValues = (key) => Array.from(new Set(variations.map(v => (v.attributes || {})[key]).filter(Boolean)));
+  const isValueAvailable = (key, value) => {
+    const idx = attrKeys.indexOf(key);
+    const priorKeys = attrKeys.slice(0, idx);
+    return variations.some(v => {
+      if ((v.attributes || {})[key] !== value) return false;
+      if (!priorKeys.every(k => !selAttrs[k] || (v.attributes || {})[k] === selAttrs[k])) return false;
+      return p.preorder || (v.stock ?? 0) > 0;
+    });
+  };
+  const selectAttr = (key, value) => {
+    setSelAttrs(prev => {
+      const idx = attrKeys.indexOf(key);
+      const next = { ...prev, [key]: value };
+      attrKeys.slice(idx + 1).forEach(k => { delete next[k]; });
+      return next;
+    });
+    setQty(1);
+  };
 
   const currentPrice = selVar ? (selVar.sale_price || selVar.price) : (p.sale_price || p.price);
   const regularPrice = selVar ? (selVar.regular_price || selVar.price) : (p.regular_price || p.price);
@@ -36,8 +69,9 @@ export default function ProductDetail() {
 
   const shortDesc = p.short_description || (p.description || "").slice(0, 150);
   const metaDescription = `${p.name} au meilleur prix chez Kami Street : ${currentPrice.toFixed(2)} €. ${shortDesc}`.slice(0, 160);
-  const outOfStock = !p.preorder && (p.stock ?? 0) <= 0;
-  const needsVariant = p.variations?.length > 0 && !selVar;
+  const availableStock = selVar ? selVar.stock : p.stock;
+  const needsVariant = variations.length > 0 && !selVar;
+  const outOfStock = !p.preorder && (selVar ? (selVar.stock ?? 0) <= 0 : (variations.length > 0 ? false : (p.stock ?? 0) <= 0));
 
   const productJsonLd = {
     "@context": "https://schema.org",
@@ -130,21 +164,47 @@ export default function ProductDetail() {
         </div>
         {p.short_description && <p className="text-muted-foreground mb-6">{p.short_description}</p>}
 
-        {p.variations?.length > 0 && (
-          <div className="mb-6">
-            <div className="text-sm uppercase tracking-widest font-bold mb-3">Variantes</div>
-            <div className="flex flex-wrap gap-2">
-              {p.variations.map(v => (
-                <Badge
-                  key={v.id}
-                  data-testid={`variation-${v.id}`}
-                  onClick={() => setSelVar(v)}
-                  className={`cursor-pointer rounded-none px-4 py-2 ${selVar?.id === v.id ? "bg-accent text-black" : "bg-secondary text-foreground"}`}
-                >
-                  <span className={v.sale_price && v.sale_price < (v.regular_price || v.price) ? "text-red-600 dark:text-red-400" : ""}>{v.name} — {(v.sale_price || v.price).toFixed(2)} €</span>
-                </Badge>
-              ))}
-            </div>
+        {variations.length > 0 && (
+          <div className="mb-6 space-y-4">
+            {hasAttrs ? attrKeys.map(key => (
+              <div key={key}>
+                <div className="text-sm uppercase tracking-widest font-bold mb-2">{key}</div>
+                <div className="flex flex-wrap gap-2">
+                  {availableValues(key).map(value => {
+                    const available = isValueAvailable(key, value);
+                    return (
+                      <Badge
+                        key={value}
+                        data-testid={`variation-attr-${key}-${value}`}
+                        onClick={() => available && selectAttr(key, value)}
+                        className={`rounded-none px-4 py-2 ${selAttrs[key] === value ? "bg-accent text-black" : "bg-secondary text-foreground"} ${available ? "cursor-pointer" : "cursor-not-allowed opacity-40 line-through"}`}
+                      >
+                        {value}
+                      </Badge>
+                    );
+                  })}
+                </div>
+              </div>
+            )) : (
+              <div>
+                <div className="text-sm uppercase tracking-widest font-bold mb-2">Variantes</div>
+                <div className="flex flex-wrap gap-2">
+                  {variations.map(v => {
+                    const available = p.preorder || (v.stock ?? 0) > 0;
+                    return (
+                      <Badge
+                        key={v.id}
+                        data-testid={`variation-${v.id}`}
+                        onClick={() => available && setSelVarId(v.id)}
+                        className={`rounded-none px-4 py-2 ${selVarId === v.id ? "bg-accent text-black" : "bg-secondary text-foreground"} ${available ? "cursor-pointer" : "cursor-not-allowed opacity-40 line-through"}`}
+                      >
+                        <span className={v.sale_price && v.sale_price < (v.regular_price || v.price) ? "text-red-600 dark:text-red-400" : ""}>{v.name} — {(v.sale_price || v.price).toFixed(2)} €</span>
+                      </Badge>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -152,7 +212,11 @@ export default function ProductDetail() {
           <div className="flex items-center border border-border shrink-0">
             <button onClick={() => setQty(Math.max(1, qty - 1))} className="p-3 hover:bg-secondary" disabled={outOfStock}><Minus className="w-4 h-4" /></button>
             <span className="px-6 font-bold" data-testid="product-qty">{qty}</span>
-            <button onClick={() => setQty(qty + 1)} className="p-3 hover:bg-secondary" disabled={outOfStock}><Plus className="w-4 h-4" /></button>
+            <button
+              onClick={() => setQty(q => (!p.preorder && availableStock != null && q >= availableStock) ? q : q + 1)}
+              className="p-3 hover:bg-secondary disabled:opacity-40 disabled:cursor-not-allowed"
+              disabled={outOfStock || (!p.preorder && availableStock != null && qty >= availableStock)}
+            ><Plus className="w-4 h-4" /></button>
           </div>
           <Button
             className="cta-primary rounded-none flex-1 min-w-0 h-12 disabled:opacity-50 disabled:cursor-not-allowed"

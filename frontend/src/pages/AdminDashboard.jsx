@@ -200,11 +200,12 @@ function ProductsPanel({ items, authAxios, reload }) {
 
   useEffect(() => { setPage(1); }, [statusFilter]);
 
-  const attributesToText = (attrs) => Object.entries(attrs || {}).map(([k, v]) => `${k}: ${v}`).join(", ");
+  const attributesToText = (attrs) => Object.entries(attrs || {}).filter(([k]) => !["couleur", "taille"].includes(k.trim().toLowerCase())).map(([k, v]) => `${k}: ${v}`).join(", ");
   const textToAttributes = (text) => Object.fromEntries((text || "").split(",").map(s => s.trim()).filter(Boolean).map(pair => {
     const [k, ...rest] = pair.split(":");
     return [k.trim(), rest.join(":").trim()];
   }).filter(([k]) => k));
+  const pickAttr = (attrs, key) => Object.entries(attrs || {}).find(([k]) => k.trim().toLowerCase() === key)?.[1] || "";
 
   const openNew = () => { setEditing(null); setForm(emptyProd); setNewImageUrl(""); setOpen(true); };
   const openEdit = (p) => {
@@ -214,13 +215,18 @@ function ProductsPanel({ items, authAxios, reload }) {
       categories: (p.categories || []).join(", "),
       brands: (p.brands || []).join(", "),
       images: p.images || [],
-      variations: (p.variations || []).map(v => ({ ...v, attributesText: attributesToText(v.attributes) })),
+      variations: (p.variations || []).map(v => ({
+        ...v,
+        color: pickAttr(v.attributes, "couleur"),
+        size: pickAttr(v.attributes, "taille"),
+        attributesText: attributesToText(v.attributes),
+      })),
     });
     setNewImageUrl("");
     setOpen(true);
   };
 
-  const addVariation = () => setForm(f => ({ ...f, variations: [...(f.variations || []), { id: `var-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name: "", price: "", sale_price: "", stock: 0, attributesText: "", image: "" }] }));
+  const addVariation = () => setForm(f => ({ ...f, variations: [...(f.variations || []), { id: `var-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name: "", price: "", sale_price: "", stock: 0, color: "", size: "", attributesText: "", image: "" }] }));
   const updateVariation = (idx, field, value) => setForm(f => ({ ...f, variations: f.variations.map((v, i) => i === idx ? { ...v, [field]: value } : v) }));
   const removeVariation = (idx) => setForm(f => ({ ...f, variations: f.variations.filter((_, i) => i !== idx) }));
 
@@ -261,11 +267,15 @@ function ProductsPanel({ items, authAxios, reload }) {
       images: form.images || [],
       variations: (form.variations || []).map(v => ({
         id: v.id,
-        name: v.name,
+        name: v.name || [v.color, v.size].filter(Boolean).join(" / "),
         price: v.price ? parseFloat(v.price) : 0,
         sale_price: v.sale_price ? parseFloat(v.sale_price) : null,
         stock: parseInt(v.stock) || 0,
-        attributes: textToAttributes(v.attributesText),
+        attributes: {
+          ...(v.color ? { Couleur: v.color } : {}),
+          ...(v.size ? { Taille: v.size } : {}),
+          ...textToAttributes(v.attributesText),
+        },
         image: v.image || "",
       })),
     };
@@ -347,6 +357,9 @@ function ProductsPanel({ items, authAxios, reload }) {
           <tbody>
             {paginated.map(p => {
               const wcStatus = p.wc_status || (p.active ? "publish" : "draft");
+              const hasVariations = (p.variations || []).length > 0;
+              const variantStock = hasVariations ? p.variations.reduce((s, v) => s + (v.stock || 0), 0) : null;
+              const effectiveStock = hasVariations ? variantStock : p.stock;
               return (
                 <tr key={p.id} className="border-t border-border" data-testid={`admin-product-${p.id}`}>
                   <td className="p-3">
@@ -361,28 +374,34 @@ function ProductsPanel({ items, authAxios, reload }) {
                   </td>
                   <td className="p-3 font-medium">{p.name}</td>
                   <td className="p-3">{p.price?.toFixed(2)} €</td>
-                  <td className="p-3">{p.stock}</td>
+                  <td className="p-3">
+                    {hasVariations ? <span title="Somme du stock de toutes les variantes">{variantStock} (variantes)</span> : p.stock}
+                  </td>
                   <td className="p-3">
                     <div className="flex flex-col items-start gap-1">
-                      <span className={`px-2 py-0.5 text-xs uppercase ${(p.stock ?? 0) <= 0 && !p.preorder ? "bg-destructive text-white" : p.preorder ? "bg-black text-accent" : "bg-emerald-100 text-emerald-700"}`}>
-                        {(p.stock ?? 0) <= 0 && !p.preorder ? "Rupture de stock" : p.preorder ? "Précommande" : "En stock"}
+                      <span className={`px-2 py-0.5 text-xs uppercase ${(effectiveStock ?? 0) <= 0 && !p.preorder ? "bg-destructive text-white" : p.preorder ? "bg-black text-accent" : "bg-emerald-100 text-emerald-700"}`}>
+                        {(effectiveStock ?? 0) <= 0 && !p.preorder ? "Rupture de stock" : p.preorder ? "Précommande" : "En stock"}
                       </span>
-                      <div className="flex gap-1">
-                        <Button
-                          size="sm" variant="outline" className="rounded-none h-6 px-2 text-[11px]"
-                          onClick={() => toggleStock(p)}
-                          data-testid={`toggle-stock-${p.id}`}
-                        >
-                          {(p.stock ?? 0) <= 0 ? "Remettre en stock" : "Marquer en rupture"}
-                        </Button>
-                        <Button
-                          size="sm" variant="outline" className="rounded-none h-6 px-2 text-[11px]"
-                          onClick={() => togglePreorder(p)}
-                          data-testid={`toggle-preorder-${p.id}`}
-                        >
-                          {p.preorder ? "Retirer précommande" : "Mettre en précommande"}
-                        </Button>
-                      </div>
+                      {hasVariations ? (
+                        <span className="text-[11px] text-muted-foreground">Stock géré par variante — modifier le produit</span>
+                      ) : (
+                        <div className="flex gap-1">
+                          <Button
+                            size="sm" variant="outline" className="rounded-none h-6 px-2 text-[11px]"
+                            onClick={() => toggleStock(p)}
+                            data-testid={`toggle-stock-${p.id}`}
+                          >
+                            {(p.stock ?? 0) <= 0 ? "Remettre en stock" : "Marquer en rupture"}
+                          </Button>
+                          <Button
+                            size="sm" variant="outline" className="rounded-none h-6 px-2 text-[11px]"
+                            onClick={() => togglePreorder(p)}
+                            data-testid={`toggle-preorder-${p.id}`}
+                          >
+                            {p.preorder ? "Retirer précommande" : "Mettre en précommande"}
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   </td>
                   <td className="p-3">
@@ -468,13 +487,17 @@ function ProductsPanel({ items, authAxios, reload }) {
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
-                  <div><Label className="text-xs">Nom de la variante</Label><Input value={v.name} onChange={e => updateVariation(idx, "name", e.target.value)} placeholder="Ex: Rouge / M" /></div>
+                  <div><Label className="text-xs">Nom de la variante (affiché si pas de couleur/taille)</Label><Input value={v.name} onChange={e => updateVariation(idx, "name", e.target.value)} placeholder="Ex: Rouge / M" /></div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div><Label className="text-xs">Couleur</Label><Input value={v.color || ""} onChange={e => updateVariation(idx, "color", e.target.value)} placeholder="Ex: Noir" data-testid={`variation-color-${idx}`} /></div>
+                    <div><Label className="text-xs">Taille</Label><Input value={v.size || ""} onChange={e => updateVariation(idx, "size", e.target.value)} placeholder="Ex: M" data-testid={`variation-size-${idx}`} /></div>
+                  </div>
                   <div className="grid grid-cols-3 gap-2">
                     <div><Label className="text-xs">Prix (€)</Label><Input type="number" step="0.01" value={v.price} onChange={e => updateVariation(idx, "price", e.target.value)} /></div>
                     <div><Label className="text-xs">Prix promo</Label><Input type="number" step="0.01" value={v.sale_price || ""} onChange={e => updateVariation(idx, "sale_price", e.target.value)} /></div>
-                    <div><Label className="text-xs">Stock</Label><Input type="number" value={v.stock} onChange={e => updateVariation(idx, "stock", e.target.value)} /></div>
+                    <div><Label className="text-xs">Stock de cette couleur/taille</Label><Input type="number" value={v.stock} onChange={e => updateVariation(idx, "stock", e.target.value)} data-testid={`variation-stock-${idx}`} /></div>
                   </div>
-                  <div><Label className="text-xs">Attributs (ex: Couleur: Rouge, Taille: M)</Label><Input value={v.attributesText} onChange={e => updateVariation(idx, "attributesText", e.target.value)} placeholder="Couleur: Rouge, Taille: M" /></div>
+                  <div><Label className="text-xs">Autres attributs (optionnel)</Label><Input value={v.attributesText} onChange={e => updateVariation(idx, "attributesText", e.target.value)} placeholder="Ex: Matière: Cuir" /></div>
                   <div><Label className="text-xs">Image (URL)</Label><Input value={v.image} onChange={e => updateVariation(idx, "image", e.target.value)} placeholder="https://..." /></div>
                 </div>
               ))}
