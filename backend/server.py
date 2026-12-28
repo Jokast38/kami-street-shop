@@ -444,11 +444,18 @@ EMAIL_LOGO_PATH = EMAIL_ASSETS_DIR / "kami-street-black.png"
 EMAIL_LOGO_CID = "kami-logo"
 
 
-def _send_smtp_sync(to_email: str, to_name: str, subject: str, html_body: str, attachment: Optional[Dict[str, Any]] = None):
+def _send_smtp_sync(to_email: str, to_name: str, subject: str, html_body: str, attachment: Optional[Dict[str, Any]] = None, category: str = "other"):
     msg = MIMEMultipart("mixed")
     msg["From"] = f"{SMTP_SENDER_NAME} <{SMTP_USER}>"
     msg["To"] = f"{to_name} <{to_email}>" if to_name else to_email
     msg["Subject"] = subject
+    msg["Message-ID"] = f"<{uuid.uuid4()}@{SMTP_USER.split('@')[-1] or 'kamistreet.fr'}>"
+    if category == "campaign":
+        # Signal de désinscription en un clic : attendu par Gmail/Yahoo pour les envois en masse
+        # et ça aide nettement le score de réputation de l'expéditeur, même sous leur seuil de volume.
+        msg["List-Unsubscribe"] = f"<mailto:{SMTP_USER}?subject=Desinscription>"
+        msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
+        msg["Precedence"] = "bulk"
 
     related = MIMEMultipart("related")
     related.attach(MIMEText(html_body, "html"))
@@ -495,7 +502,7 @@ async def _log_email(direction: str, to_email: str, to_name: str, subject: str, 
 async def send_email(to_email: str, to_name: str, subject: str, html: str, attachment: Optional[Dict[str, Any]] = None, category: str = "other"):
     if SMTP_HOST and SMTP_USER and SMTP_PASSWORD:
         try:
-            await asyncio.to_thread(_send_smtp_sync, to_email, to_name, subject, html, attachment)
+            await asyncio.to_thread(_send_smtp_sync, to_email, to_name, subject, html, attachment, category)
             await _log_email("sent", to_email, to_name, subject, html, "delivered", category)
             return 200, "ok"
         except Exception as e:
@@ -2221,7 +2228,10 @@ async def _run_campaign_send(cid: str):
             await db.campaign_leads.update_one({"id": lead["id"]}, {"$set": {"status": "sent", "sent_at": now_iso(), "error": ""}})
         else:
             await db.campaign_leads.update_one({"id": lead["id"]}, {"$set": {"status": "failed", "error": detail[:300]}})
-        await asyncio.sleep(2)
+        # Espacement volontairement large : un envoi en rafale depuis une boîte mail "classique"
+        # (pas une plateforme d'emailing dédiée) est le signal n°1 qui fait chuter la réputation
+        # d'un domaine auprès de Gmail/Outlook, bien plus que le contenu de l'email lui-même.
+        await asyncio.sleep(12)
     await db.campaigns.update_one({"id": cid}, {"$set": {"status": "done"}})
 
 
